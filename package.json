@@ -1,0 +1,19 @@
+{
+  "name": "paperwild",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@fontsource/lilita-one": "^5.3.1",
+    "@fontsource-variable/fredoka": "^5.2.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "vite": "^8.0.0"
+  }
+}
