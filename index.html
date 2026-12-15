@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+    <meta name="theme-color" content="#82cfe3">
+    <link rel="stylesheet" href="/src/style.css">
+    <title>Paperwild — A papercraft sandbox</title>
+    <link rel="icon" href="/plane.svg">
+  </head>
+  <body>
+    <main id="game">
+      <canvas id="world" aria-label="Paperwild world. Drag to look around."></canvas>
+      <div id="hud">
+        <h1 class="paper"><img src="/plane.svg" alt="">Paperwild</h1>
+        <nav id="options" aria-label="Game options">
+          <button class="paper" id="sound" aria-label="Sound" aria-pressed="true"></button>
+          <button class="paper" id="help" aria-label="How to play" data-icon="help"></button>
+          <button class="paper" id="pause" aria-label="Pause" data-icon="pause"></button>
+        </nav>
+        <div id="crosshair"></div>
+        <div id="move" aria-label="Move">
+          <button class="paper" data-move="forward" aria-label="Move forward" data-icon="arrow"></button>
+          <button class="paper" data-move="left" aria-label="Move left" data-icon="arrow"></button>
+          <button class="paper" data-move="right" aria-label="Move right" data-icon="arrow"></button>
+          <button class="paper" data-move="back" aria-label="Move back" data-icon="arrow"></button>
+        </div>
+        <div id="actions">
+          <button class="paper" id="jump" aria-label="Jump" data-icon="jump"></button>
+          <button class="paper" id="break" aria-label="Break block" data-icon="pick"></button>
+          <button class="paper" id="place" aria-label="Place block"></button>
+        </div>
+        <div id="belt" class="paper" role="group" aria-label="Block tray">
+          <button id="bag" aria-label="Backpack" data-icon="bag"></button>
+        </div>
+        <output id="notice" aria-live="polite"></output>
+      </div>
+      <dialog id="menu" aria-labelledby="title">
+        <section class="sheet">
+          <button class="paper" id="close" aria-label="Close" data-icon="close"></button>
+          <h2 id="title"></h2>
+          <div id="page"></div>
+        </section>
+      </dialog>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
