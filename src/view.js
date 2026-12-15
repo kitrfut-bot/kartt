@@ -1,0 +1,107 @@
+import * as THREE from 'three'
+import {makePaper} from './paper.js'
+import {Terrain} from './terrain.js'
+import {cabin} from './cabin.js'
+import {makeSky} from './sky.js'
+import {createFox} from './fox.js'
+import {blocks} from './world.js'
+
+export function createView(canvas,world,player) {
+  const renderer = new THREE.WebGLRenderer({canvas,antialias:true,alpha:false})
+  const scene = new THREE.Scene()
+  const sky=makeSky()
+  const camera=new THREE.PerspectiveCamera(61,1,.035,125)
+  const direction=new THREE.Vector3()
+  const map=makePaper()
+  const stock=new THREE.MeshLambertMaterial({vertexColors:true,map,side:THREE.DoubleSide})
+  const terrain=new Terrain(scene,stock,world)
+  const house=new THREE.Mesh(cabin(world),stock)
+  house.receiveShadow=house.castShadow=true
+  const fox=createFox()
+  fox.position.set(.45,3,-3.62)
+  fox.rotation.y=.45
+  scene.add(fox,sky,house)
+  scene.background=new THREE.Color('#70cde8')
+  scene.fog=new THREE.Fog('#b7ddd6',10,35)
+  const sun=new THREE.DirectionalLight('#fff1d4',2.4)
+  sun.position.set(-11,19,8)
+  sun.castShadow=true
+  sun.shadow.mapSize.set(2048,2048)
+  Object.assign(sun.shadow.camera,{left:-25,right:25,top:25,bottom:-25,near:.1,far:60})
+  sun.shadow.normalBias=.028
+  sun.shadow.bias=-.00018
+  renderer.shadowMap.enabled=true
+  renderer.shadowMap.type=THREE.PCFShadowMap
+  renderer.shadowMap.autoUpdate=false
+  renderer.shadowMap.needsUpdate=true
+  scene.add(sun,new THREE.HemisphereLight('#fffaff','#ffecdf',1.83))
+
+  const selection=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.015,1.015,1.015)),
+    new THREE.LineBasicMaterial({color:'#fffce4',transparent:true,opacity:.96}))
+  scene.add(selection)
+  const scraps=[]
+  const scrapGeo=new THREE.PlaneGeometry(.115,.087)
+  function edit([x,y,z],type) {
+    terrain.refresh(x,z)
+    if (x>=8 && x<=15 && z>=-12 && z<=-6) {
+      house.geometry.dispose()
+      house.geometry=cabin(world)
+    }
+    renderer.shadowMap.needsUpdate=true
+    for(let i=0; i<12;i++) {
+      const piece=new THREE.Mesh(scrapGeo,new THREE.MeshBasicMaterial({side:THREE.DoubleSide,color:blocks[type][i%2+1]}))
+      piece.position.set(x+Math.random(),y+.95,z+Math.random())
+      piece.userData.velocity=new THREE.Vector3(Math.random()*3-1.5,Math.random()*3,Math.random()*3-1.5)
+      piece.userData.age=0
+      scene.add(piece)
+      scraps.push(piece)
+    }
+  }
+  function resize(){
+    const aspect=innerWidth/innerHeight
+    camera.aspect=aspect
+    camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(Math.max(.57,Math.min(1.19,.61/aspect))))
+    camera.updateProjectionMatrix()
+    renderer.setPixelRatio(Math.min(devicePixelRatio,1.75))
+    renderer.setSize(innerWidth,innerHeight,false)
+    renderer.render(scene,camera)
+  }
+  function aim() {
+    camera.position.set(player.x,player.y+1.6,player.z)
+    camera.rotation.set(-player.pitch,-player.yaw,0,'YXZ')
+    sky.position.copy(camera.position)
+    const target=world.target(camera.position.toArray(),camera.getWorldDirection(direction).toArray())
+    selection.visible=!!target
+    if (target) {
+      const [x,y,z]=target.cell
+      const height=target.type==='water' ? .84 : 1
+      selection.position.set(x+.5,y+height*.5,z+.5)
+      selection.scale.y=height
+    }
+    return target
+  }
+  function render(dt,time){
+    aim()
+    fox.position.y=world.surface(0,-4)
+    fox.userData.animate(time)
+    for(let i=scraps.length-1;i>=0;i--) {
+      const part=scraps[i], state=part.userData
+      state.age+=dt
+      part.rotation.x+=dt*7
+      part.rotation.y+=dt*11
+      part.position.addScaledVector(state.velocity,dt)
+      state.velocity.y-=dt*10
+      part.scale.setScalar(Math.max(0,1-2*state.age))
+      if(state.age>.5) {
+        scene.remove(part)
+        part.material.dispose()
+        scraps.splice(i,1)
+      }
+    }
+    renderer.render(scene,camera)
+  }
+  aim()
+  resize()
+  addEventListener('resize',resize)
+  return {render,edit,aim}
+}

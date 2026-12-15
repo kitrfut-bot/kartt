@@ -1,0 +1,6 @@
+* { box-sizing:border-box }
+body { margin:0; overflow:hidden; background:#a8dfef; }
+#world { display:block;width:100%;height:100%; }
+#game { position:fixed; inset:0 }
+#hud { display:none }
+#game::after { content:""; position:fixed; inset:0; pointer-events:none; background-image:var(--grain); opacity:.64; }
