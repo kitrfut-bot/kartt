@@ -1,0 +1,83 @@
+extends Node3D
+## Single skinned surface shared by both teams, including the interchangeable kit.
+
+const KIT := preload("res://art/squads/field_kit.glb")
+const DRILL := preload("res://art/squads/drill.webp")
+const PORTRAIT := preload("res://art/squads/portrait.webp")
+const CLOTH := [Color("7d876b"), Color("ab8962")]
+const TAPE := [Color("396995"), Color("a1382c")]
+const SKIN := [Color("fffaef"), Color("bc8e73"), Color("e9bd9b"), Color("906550")]
+const PROPS := {&"rifle": &"Rifle", &"pistol": &"Pistol", &"smg": &"Smg", &"sniper": &"Sniper"}
+const FABRIC := """
+shader_type spatial;
+uniform sampler2D portrait : source_color, filter_linear_mipmap;
+uniform sampler2D drill : filter_linear_mipmap, repeat_enable;
+uniform vec3 cloth : source_color;
+uniform vec3 tape : source_color;
+uniform vec3 skin : source_color;
+
+void vertex() {
+	if (!OUTPUT_IS_SRGB) {
+		COLOR.rgb = pow(COLOR.rgb, vec3(2.2));
+	}
+}
+
+// UV2.x selects a swatch. Drill packs camouflage, woven cotton and leather grain.
+void fragment() {
+	vec3 grain = texture(drill, UV).rgb;
+	vec3 base = COLOR.rgb;
+	ROUGHNESS = 0.92;
+	if (UV2.x < 0.5) {
+		base *= grain.g * 1.3;
+	} else if (UV2.x < 1.5) {
+		base *= cloth * grain.r * 1.4;
+	} else if (UV2.x < 2.5) {
+		base *= tape * grain.g * 1.3;
+	} else if (UV2.x < 3.5) {
+		base *= skin * grain.b * 1.3;
+		ROUGHNESS = 0.78;
+	} else if (UV2.x < 4.5) {
+		base *= grain.b * 1.3;
+		ROUGHNESS = 0.62;
+	} else {
+		base = skin * texture(portrait, UV).rgb;
+		ROUGHNESS = 0.75;
+	}
+	ALBEDO = base;
+}
+"""
+
+static var _shader: Shader
+var rig: Skeleton3D
+var hat: int
+var prop: int
+
+func _init(team: int, weapon: StringName, slot: int) -> void:
+	var kit := KIT.instantiate()
+	add_child(kit)
+	rig = kit.get_node("FieldOperator/Skeleton3D")
+	var uniform_mesh: MeshInstance3D = rig.get_node("Uniform")
+	uniform_mesh.custom_aabb = AABB(Vector3(-0.92, -0.1, -1.35), Vector3(1.84, 2.4, 2.15))
+	if not _shader:
+		_shader = Shader.new()
+		_shader.code = FABRIC
+	var material := ShaderMaterial.new()
+	material.shader = _shader
+	material.set_shader_parameter(&"cloth", CLOTH[team])
+	material.set_shader_parameter(&"tape", TAPE[team])
+	material.set_shader_parameter(&"skin", SKIN[slot % SKIN.size()])
+	material.set_shader_parameter(&"portrait", PORTRAIT)
+	material.set_shader_parameter(&"drill", DRILL)
+	uniform_mesh.material_override = material
+
+	hat = rig.find_bone(&"Helmet" if team == 0 else &"Cap")
+	select_prop(weapon)
+
+func select_prop(weapon: StringName) -> void:
+	prop = rig.find_bone(PROPS.get(weapon, &"Rifle"))
+	# Collapse unused accessories inside the torso without creating extra draw calls.
+	for part in [&"Cap", &"Helmet"] + PROPS.values():
+		var bone := rig.find_bone(part)
+		if bone != hat and bone != prop:
+			rig.set_bone_pose_position(bone, Vector3(0, 1.2, 0))
+			rig.set_bone_pose_scale(bone, Vector3.ONE * 0.001)

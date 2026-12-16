@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"m590"
+display_name = "M590"
+price = 750
+slot = 0
+scope = false
+model = &"m590"
+sfx = &"rifle"
+sfx_pitch = 0.68
+automatic = false
+cycle = "pump"
+fire_interval = 0.84
+pellets = 8
+damage = 14.0
+headshot_multiplier = 1.5
+weapon_range = 42.0
+falloff_start = 6.0
+falloff_end = 27.0
+min_damage_mult = 0.19
+noise_radius = 38.0
+mag_size = 6
+reserve_start = 24
+reserve_max = 42
+reload_time = 2.1
+base_spread = 3.4
+move_spread = 1.2
+air_spread = 2.2
+shot_bloom = 0.8
+max_bloom = 2.0
+bloom_recovery = 4.0
+ads_spread_mult = 0.72
+recoil_pitch = 3.4
+recoil_yaw = 0.65
+trauma_per_shot = 0.18
+kick_strength = 1.65
+ads_fov = 59.0
+ads_sens_mult = 0.67
