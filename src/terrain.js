@@ -1,0 +1,174 @@
+import * as THREE from 'three'
+import { instances, randomSource } from './scenery.js'
+import { route } from './route.js'
+
+const size = 2, nx = 252, nz = 752
+const X = i => i*size - 184
+const Z = j => 108 - j*size
+const smooth = x => {
+  const t = Math.min(1, Math.max(0, x))
+  return t*t*(3-2*t)
+}
+
+// Stamp the road into a continuous heightfield; use the nearest section even
+// where switchbacks run parallel, so the ground never cuts through the tarmac.
+function heightfield() {
+  const n = nx*nz, field = new Float32Array(n), distances = new Float32Array(n).fill(1e9)
+  const closest = new Int16Array(n)
+  for (let s = -44; s <= route.length+62; s+=2) {
+    const p = route.sample(s)
+    const row = Math.round((Z(0)-p.z)/size)
+    for (let j = Math.max(0,row-94); j < Math.min(nz,row+95); j++) {
+      const dz = (p.z-Z(j))**2
+      for (let i = 0; i < nx; i++) {
+        const k = i + j*nx, d = dz+(X(i)-p.x)**2
+        if (d < distances[k]) {
+          closest[k] = s
+          distances[k] = d
+        }
+      }
+    }
+  }
+  const { sin, cos } = Math
+  const rand = randomSource(33)
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const k = i+j*nx, x = X(i), z = Z(j)
+      const d = distances[k] = Math.sqrt(distances[k])
+      const p = route.sample(closest[k])
+      const wave = sin(x*.061+sin(z*.057))*cos(z*.042)+.36*cos(x*.21+z*.12)
+      const rough = .37*cos(z*.31+x*.18)+rand()*.46
+      const highlands = x-58 + sin(z*.029)*25 + 18*sin(z*.011)
+      const base = -z*.047 + highlands*.51 + (wave+.5)*Math.min(33,d*.56) + rough*2
+      const slope = .52 + sin(z*.046)*.36 + sin(x*.21)*.13
+      const up = (x-p.x)*Math.cos(p.heading)+(z-p.z)*Math.sin(p.heading)>0
+      const bank = up ? slope : -.9
+      const side = p.y-.36 + bank*Math.max(0,d-7) + smooth((d-7)/5)*rough
+      let h = THREE.MathUtils.lerp(side,base,smooth((d-13)/56))
+      h += smooth((d-20)/16)*(.98-(h+256)%2.5)*.65
+      field[k] = h
+    }
+  }
+  function interpolate(grid,x,z) {
+    const a = (x-X(0))/size, b = (Z(0)-z)/size
+    const u = Math.floor(a), v = Math.floor(b)
+    const k = u+v*nx
+    return THREE.MathUtils.lerp(
+      THREE.MathUtils.lerp(grid[k],grid[k+1],a-u),
+      THREE.MathUtils.lerp(grid[k+nx],grid[k+nx+1],a-u),b-v)
+  }
+  return { field, distances, height:(x,z)=>interpolate(field,x,z), gap:(x,z)=>interpolate(distances,x,z) }
+}
+
+function buildSlopes(scene, ground, map) {
+  const material = new THREE.MeshLambertMaterial({map, vertexColors:true, side:THREE.DoubleSide})
+  for (let col=0; col<nx-1; col+=63) {
+    for (let row=0; row<nz-1; row+=63) {
+      const points = [], uv = [], colors = [], indices = []
+      const width=Math.min(64,nx-col)
+      for (let j=row; j<=Math.min(row+63,nz-1); j++) {
+        for (let i=col; i<col+width; i++) {
+          const k = i+j*nx, h = ground.field[k], d = ground.distances[k]
+          const x = X(i), z = Z(j), v = points.length/3
+          points.push(x,h,z)
+          uv.push((x+h*.5)/24,(z+h*.6)/24)
+          const tint = .62+.18*Math.sin(z*.15+x*.22)+.24*Math.cos(x*.11-z*.08)
+          const shade = THREE.MathUtils.lerp(.42,tint,smooth((d-6)/7))
+          colors.push(shade,shade,shade)
+          if (j>row && i>col) indices.push(v-width-1,v-width,v,v-width-1,v,v-1)
+        }
+      }
+      const geo = new THREE.BufferGeometry()
+      geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3))
+      geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2))
+      geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3))
+      geo.setIndex(indices)
+      geo.computeVertexNormals()
+      const mesh = new THREE.Mesh(geo,material)
+      mesh.receiveShadow = true
+      scene.add(mesh)
+    }
+  }
+}
+
+export function buildTerrain(scene, textures) {
+  const ground = heightfield()
+  buildSlopes(scene,ground,textures.ground)
+  const { height,gap } = ground
+  const rand = randomSource(7322)
+  const rockMat = new THREE.MeshLambertMaterial({map:textures.rock,flatShading:true})
+  const rocks = instances(scene,new THREE.DodecahedronGeometry(1,0),rockMat,{range:170})
+  const houseMat = new THREE.MeshLambertMaterial({map:textures.village})
+  const villas = instances(scene,new THREE.BoxGeometry(),houseMat,{range:390})
+  const towers = instances(scene,new THREE.CylinderGeometry(.43,.55,1,8),houseMat,{range:390})
+  const roofs = instances(scene,new THREE.BoxGeometry(),new THREE.MeshLambertMaterial(),{range:390})
+  const treeBatch = []
+  function plant(x,z,h,kind) {
+    const y=height(x,z)-.16*h, w=h*[1.28,1.58,.69,1.6][kind]
+    const tint = .5+rand()*.57
+    const c = new THREE.Color(tint,tint*.99,tint*.95)
+    const a=rand()*Math.PI
+    for(let i=0;i<2;i++) {
+      treeBatch.push([x,y+h*.5,z,w,h,1,a+i*Math.PI/2,c,kind])
+    }
+  }
+  function village(x,z,count) {
+    const sites=[]
+    for (let i=0;i<count;i++) {
+      const u = x+rand()*58-29, v = z+rand()*44-22
+      if (gap(u,v)<15 || sites.some(([a,b])=>Math.hypot(a-u,b-v)<6.4)) continue
+      sites.push([u,v])
+      const w=5+rand()*3.8, h=5+rand()*7, angle=rand()*.55
+      const y=height(u,v)+h*.63
+      const color = [0xfff1df,0xe6d7bd,0xf3dec2,0xffe8cf][i%4]
+      if (i%5===0) {
+        towers.add(u,y-h*.45,v,w*1.05,h*1.7,w*1.05,angle,color)
+        towers.add(u,y+h*.44,v,w*.95,.65,w*.95,angle,0xffffff)
+      } else {
+        villas.add(u,y-h*.69,v,w,h*1.38,w*.9,angle,color)
+        roofs.add(u,y+.21,v,w*1.04,.44,w*.94,angle,0xffeace)
+        if(i%3===0) villas.add(u,y+1.25,v,w*.65,2.55,w*.6,angle,color)
+      }
+    }
+  }
+  for(const [x,z,n] of [[61,-35,24],[125,-105,20],[-62,-135,36],[141,-320,28],[67,-490,13],[98,-614,30],[-30,-738,23],[198,-895,23],[121,-1095,37],[5,-1180,25]]) village(x,z,n)
+  for (let i=0; i<7500; i++) {
+    const x = -114+rand()*335, z=44-rand()*1360
+    const d=gap(x,z)
+    if (d<10) continue
+    const tall = rand()<.58
+    plant(x,z,tall ? 3+rand()*6 : 1.8+rand()*4,tall ? (rand()<.55 ? 0 : 2) : 1)
+    if (rand()<.14 && d>18) {
+      const radius=3+rand()*6
+      rocks.add(x,height(x,z)-1,z,radius,radius*(.54+rand()),radius*.81,rand()*4,0xffefce)
+    }
+  }
+  for (let s=-24;s<route.length+25;s+=.84) {
+    for (const side of [-1,1]) {
+      const p=route.sample(s,side*(7.4+rand()*2.3))
+      const h=height(p.x,p.z)
+      if(rand()<.67) {
+        const size=.35+rand()*1.35
+        rocks.add(p.x,h,p.z,size,size*(.42+rand()*.8),size*.88,rand()*5,0xe8d9bd)
+      }
+      if (rand()<.74) plant(p.x,p.z,.6+rand()*1.85,rand()<.5 ? 3 : 1)
+      if (side>0 && rand()<.46 && (s<0 || s>23)) {
+        const q=route.sample(s,10.9+rand()*3.5)
+        const size=2.3+rand()*2.95
+        rocks.add(q.x,height(q.x,q.z)-1,q.z,size*.93,size*1.1,size,rand()*6,0xffe2bb)
+      }
+    }
+  }
+  // Pack species by quadrant of the atlas. Static UVs keep depth and color passes aligned.
+  for(let kind=0;kind<4;kind++) {
+    const geo=new THREE.PlaneGeometry()
+    const uv=geo.attributes.uv
+    for(let i=0;i<uv.count;i++) uv.setX(i,(uv.getX(i)*.996+.002+kind)/4)
+    const batch=instances(scene,geo,new THREE.MeshBasicMaterial({
+      map:textures.trees,alphaTest:.41,side:THREE.DoubleSide,
+    }),{range:kind===3 ? 85 : 280,cell:140})
+    for(const row of treeBatch) if(row[9]===kind) batch.add(...row.slice(0,9))
+    batch.finish()
+  }
+  for(const batch of [rocks,villas,towers,roofs]) batch.finish()
+}
