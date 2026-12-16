@@ -1,0 +1,463 @@
+class_name WeaponController
+extends Node3D
+## Hitscan weapons, ammo, reloads, switching and the procedural viewmodels.
+## The loadout is dynamic: a free sidearm plus whatever primary was bought (set_loadout).
+## Tuning lives in WeaponData resources (data/weapons/*.tres).
+
+signal ammo_changed(mag: int, reserve: int, weapon_name: String)
+signal weapon_switched(index: int, weapon_name: String)
+signal reload_started(duration: float)
+signal reload_finished
+signal spread_changed(degrees: float)
+signal body_blocked
+signal hit_confirmed(killed: bool, head: bool)
+signal shot_fired(origin: Vector3, noise_radius: float)
+
+const HIT_MASK := 1 | 8                  ## physics layers: world (1) + enemy hitboxes (4). Ally hitboxes are layer 6, so bullets pass through friends.
+const SWITCH_TIME := 0.30
+const FIRE_BUFFER := 0.12                ## a semi-auto press this early still fires (input-systems)
+const ADS_TIME := 0.14
+const Art := preload("res://scripts/viewmodel_art.gd")
+const Gloves := preload("res://scripts/viewmodel_gloves.gd")
+const HIP_POS := Vector3(0.148, -0.145, -0.18)
+const HAND_OFFSETS := {
+	&"pistol": Vector3(0.017, -0.014, 0.288), &"smg": Vector3(0, 0, 0.063),
+	&"sniper": Vector3(0.0, 0, -0.04),
+}
+const MODEL_SCALE := 0.69
+
+@export var pistol: WeaponData           ## free sidearm every round
+
+var weapons: Array[WeaponData] = []      ## current loadout: [primary?, pistol]
+var ads_amount := 0.0                    ## 0 = hip, 1 = fully aimed
+
+var _index := 0
+var _pending := -1
+var _mags: Array[int] = []
+var _reserves: Array[int] = []
+var _cooldown := 0.0
+var _fire_buffer := 0.0
+var _auto_reload := 0.0
+var _bloom := 0.0
+var _since_shot := 99.0
+var _reloading := false
+var _reload_left := 0.0
+var _switch_left := 0.0
+var _last_spread := -1.0
+var _rng := RandomNumberGenerator.new()
+
+var _holder: Node3D
+var _models: Array[Node3D] = []
+var _muzzles: Array[Marker3D] = []
+var _flashes: Array[Node3D] = []
+var _ads_pos: Array[Vector3] = []
+var _flash_left := 0.0
+var _kick := 0.0
+var _sway := Vector3.ZERO
+var _reload_pose := 0.0
+var _breath := 0.0
+var _stride := 0.0
+var _support: Array[Node3D] = []
+var _lights: Array[OmniLight3D] = []
+var _walk_t := 0.0
+
+@onready var player: Player = owner as Player
+
+func _ready() -> void:
+	_rng.randomize()
+	_holder = Node3D.new()
+	_holder.position = HIP_POS
+	_holder.scale = Vector3.ONE * MODEL_SCALE
+	add_child(_holder)
+	set_loadout(null)
+	Settings.quality_changed.connect(_update_quality)
+
+# ------------------------------------------------------------------ public API
+
+## Replace the whole loadout with [primary (optional), sidearm], full ammo. Called each round start
+## (primary = null) and whenever a gun is bought.
+func set_loadout(primary: WeaponData) -> void:
+	ads_amount = 0.0
+	weapons.clear()
+	if primary != null:
+		weapons.append(primary)
+	weapons.append(pistol)
+	_mags.clear()
+	_reserves.clear()
+	for w in weapons:
+		_mags.append(w.mag_size)
+		_reserves.append(w.reserve_start)
+	for m in _models:
+		m.queue_free()
+	_models.clear()
+	_muzzles.clear()
+	_flashes.clear()
+	_lights.clear()
+	_support.clear()
+	_ads_pos.clear()
+	for w in weapons:
+		_build_model(w)
+	_update_quality()
+	_index = 0
+	_pending = -1
+	_cooldown = 0.0
+	_fire_buffer = 0.0
+	_auto_reload = 0.0
+	_bloom = 0.0
+	_kick = 0.0
+	_flash_left = 0.0
+	_switch_left = 0.0
+	if _reloading:
+		_reloading = false
+		reload_finished.emit()
+	_show_model(_index)
+	emit_state()
+
+func current() -> WeaponData:
+	return weapons[_index]
+
+func mag() -> int:
+	return _mags[_index]
+
+func reserve() -> int:
+	return -1 if player.rules.unlimited_ammo else _reserves[_index]
+
+func _emit_ammo() -> void:
+	ammo_changed.emit(mag(), reserve(), current().display_name)
+
+func is_reloading() -> bool:
+	return _reloading
+
+func is_aiming() -> bool:
+	return Input.is_action_pressed("aim")
+
+func is_fire_held() -> bool:
+	return Input.is_action_pressed("fire")
+
+func sensitivity_scale() -> float:
+	return lerpf(1.0, current().ads_sens_mult, ads_amount)
+
+## 0..1: how much of a sniper scope overlay to draw (zero for every other weapon).
+func scope_amount() -> float:
+	return ads_amount if current().scope else 0.0
+
+## Re-announce current state; the HUD calls this right after connecting (signals don't replay).
+func emit_state() -> void:
+	weapon_switched.emit(_index, current().display_name)
+	_emit_ammo()
+	spread_changed.emit(current_spread())
+
+func add_ammo() -> void:
+	for i in weapons.size():
+		_reserves[i] = mini(_reserves[i] + weapons[i].mag_size, weapons[i].reserve_max)
+	_emit_ammo()
+
+func switch_to(i: int) -> void:
+	if i < 0 or i >= weapons.size() or i == _index or _switch_left > 0.0:
+		return
+	_pending = i
+	_switch_left = SWITCH_TIME
+	if _reloading:
+		_reloading = false
+		reload_finished.emit()
+
+func start_reload() -> void:
+	var w := current()
+	if _reloading or _switch_left > 0.0 or _mags[_index] >= w.mag_size or reserve() == 0:
+		return
+	_reloading = true
+	_reload_left = w.reload_time
+	reload_started.emit(w.reload_time)
+	SFX.play(&"reload", -4.0)
+
+func current_spread() -> float:
+	var w := current()
+	var speed_frac := clampf(Vector2(player.velocity.x, player.velocity.z).length() / player.sprint_speed, 0.0, 1.0)
+	var s := w.base_spread + w.move_spread * speed_frac + _bloom
+	if not player.is_on_floor():
+		s += w.air_spread
+	return s * lerpf(1.0, w.ads_spread_mult, ads_amount)
+
+# ------------------------------------------------------------------ per-frame logic
+
+func _process(delta: float) -> void:
+	if not player.is_standing() or is_instance_valid(player.revive_target):
+		_fire_buffer = 0.0
+		ads_amount = 0.0
+		return
+	_cooldown = maxf(_cooldown - delta, 0.0)
+	_fire_buffer = maxf(_fire_buffer - delta, 0.0)
+	_since_shot += delta
+	_flash_left = maxf(_flash_left - delta, 0.0)
+
+	_update_switch(delta)
+	_update_reload(delta)
+	ads_amount = move_toward(ads_amount, 1.0 if _wants_ads() else 0.0, delta / ADS_TIME)
+	_handle_fire()
+	if _auto_reload > 0.0:
+		_auto_reload -= delta
+		if _auto_reload <= 0.0 and _mags[_index] == 0:
+			start_reload()
+	if Input.is_action_just_pressed("reload") and not player.frozen:
+		start_reload()
+
+	if _since_shot > 0.06:
+		_bloom = maxf(_bloom - current().bloom_recovery * delta, 0.0)
+	var spread := current_spread()
+	if absf(spread - _last_spread) > 0.01:
+		_last_spread = spread
+		spread_changed.emit(spread)
+	_animate(delta)
+
+func _wants_ads() -> bool:
+	var cycling := current().cycle == "bolt" and _cooldown > 0.0
+	return is_aiming() and not cycling and not _reloading and _switch_left <= 0.0
+
+func _update_switch(delta: float) -> void:
+	if Input.is_action_just_pressed("weapon_1"):
+		switch_to(0)
+	elif Input.is_action_just_pressed("weapon_2"):
+		switch_to(1)
+	elif Input.is_action_just_pressed("weapon_next"):
+		switch_to((_index + 1) % weapons.size())
+	elif Input.is_action_just_pressed("weapon_prev"):
+		switch_to((_index - 1 + weapons.size()) % weapons.size())
+	if _switch_left <= 0.0:
+		return
+	_switch_left -= delta
+	if _pending >= 0 and _switch_left <= SWITCH_TIME * 0.5:    # weapon is below the screen: swap models
+		_index = _pending
+		_pending = -1
+		_bloom = 0.0
+		_cooldown = 0.0
+		_show_model(_index)
+		SFX.play(&"equip", -4.0)
+		emit_state()
+
+func _update_reload(delta: float) -> void:
+	if not _reloading:
+		return
+	_reload_left -= delta
+	if _reload_left > 0.0:
+		return
+	var w := current()
+	var take := w.mag_size - mag()
+	if not player.rules.unlimited_ammo:
+		take = mini(take, reserve())
+		_reserves[_index] -= take
+	_mags[_index] += take
+	_reloading = false
+	reload_finished.emit()
+	_emit_ammo()
+
+func _handle_fire() -> void:
+	var w := current()
+	var held := Input.is_action_pressed("fire")
+	var just := Input.is_action_just_pressed("fire")
+	if just and not w.automatic:
+		_fire_buffer = FIRE_BUFFER
+	var want := held if w.automatic else (just or _fire_buffer > 0.0)
+	if not want or player.frozen or _reloading or _switch_left > 0.0 or _cooldown > 0.0 or player.sprinting:
+		return
+	if _mags[_index] <= 0:
+		if just:
+			SFX.play(&"empty", -6.0)
+		if reserve() != 0:
+			start_reload()
+		_fire_buffer = 0.0
+		return
+	_fire_buffer = 0.0
+	_cooldown = w.fire_interval
+	_shoot(w)
+
+# The shoulder camera picks the reticle target, never the start of the hit query.
+func _aim_basis(eye: Vector3, reach: float) -> Basis:
+	var view := player.camera_rig.global_transform
+	if not player.third_person:
+		return view.basis
+	var end := view.origin - view.basis.z * (reach + eye.distance_to(view.origin))
+	var query := PhysicsRayQueryParameters3D.create(view.origin, end, HIT_MASK)
+	query.collide_with_areas = true
+	query.exclude = [player.get_rid()]
+	var hit := player.get_world_3d().direct_space_state.intersect_ray(query)
+	var point: Vector3 = hit.get("position", end)
+	if (point - eye).dot(-view.basis.z) <= 0.0:
+		return view.basis
+	return Basis.looking_at(point - eye, view.basis.y)
+
+func _shoot(w: WeaponData) -> void:
+	_mags[_index] -= 1
+	_since_shot = 0.0
+	var origin := player.aim_point(true)
+	var aim := _aim_basis(origin, w.weapon_range)
+	var spread := current_spread()
+	var muzzle := _muzzles[_index].global_position if visible else origin
+	var space := player.get_world_3d().direct_space_state
+	var blocked := false
+	var any_hit := false
+	var killed := false
+	var head := false
+
+	for i in w.pellets:
+		var dir := Ballistics.cone_direction(aim, spread, _rng)
+		var end := origin + dir * w.weapon_range
+		var q := PhysicsRayQueryParameters3D.create(origin, end, HIT_MASK)
+		q.collide_with_areas = true
+		q.hit_from_inside = true
+		q.exclude = [player.get_rid()]
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty():
+			var point: Vector3 = hit.position
+			var normal: Vector3 = hit.normal
+			if normal.length_squared() < 0.01:      # area hits report no surface normal
+				normal = -dir
+			end = point
+			var collider: Object = hit.collider
+			if collider is HitBox:
+				var dmg := Ballistics.damage_at(w.damage, origin.distance_to(point),
+						w.falloff_start, w.falloff_end, w.min_damage_mult)
+				var res: Dictionary = (collider as HitBox).hit(dmg, point, player, w)
+				if res.get("blocked", false):
+					blocked = true
+				elif not res.is_empty():
+					any_hit = true
+					killed = killed or bool(res.get("killed", false))
+					head = head or bool(res.get("head", false))
+					Fx.impact(point, normal, Color(0.85, 0.08, 0.06), 6)
+			elif collider.has_method("damage_wall"):
+				collider.damage_wall(w.damage)
+				Fx.impact(point, normal, Color(0.45, 0.83, 1.0), 5)
+			else:
+				Fx.impact(point, normal, Color(1.0, 0.8, 0.4), 5)
+				Fx.bullet_hole(point, normal)
+		Fx.tracer(muzzle, end)
+
+	# Feedback bundle (game-feel): recoil, shake, kick, flash, sound.
+	player.add_punch(w.recoil_pitch, _rng.randf_range(-w.recoil_yaw, w.recoil_yaw))
+	player.add_trauma(w.trauma_per_shot)
+	_bloom = minf(_bloom + w.shot_bloom, w.max_bloom)
+	_kick = minf(_kick + w.kick_strength, 3.5)
+	_flash_left = 0.05
+	SFX.play_3d(w.sfx, origin, -1.0, w.sfx_pitch * _rng.randf_range(0.96, 1.04))
+	shot_fired.emit(origin, w.noise_radius)
+	_emit_ammo()
+	if blocked and not any_hit:
+		body_blocked.emit()
+	if any_hit:
+		hit_confirmed.emit(killed, head)
+		SFX.play(&"kill" if killed else (&"hit_head" if head else &"hit"), -3.0)
+	if _mags[_index] == 0 and reserve() != 0:
+		_auto_reload = 0.25
+
+# ------------------------------------------------------------------ viewmodel
+
+func _animate(delta: float) -> void:
+	var ads := smoothstep(0.0, 1.0, ads_amount)
+	var loose := 1.0 - ads
+	var offset := Vector3(-0.017, 0.028, -0.013) if current().model == &"pistol" else Vector3.ZERO
+	var pos := (HIP_POS + offset).lerp(_ads_pos[_index], ads)
+	var rot := Vector3(0.021, 0.103, -0.047) * loose
+
+	_breath += delta * 1.93
+	pos += Vector3(0.002 * sin(_breath * 0.5), 0.0027 * cos(_breath), 0.0) * loose
+	rot.z += 0.009 * sin(_breath) * loose
+	var speed := Vector2(player.velocity.x, player.velocity.z).length()
+	var moving := player.is_on_floor() and speed > 0.5
+	if moving:
+		_walk_t += speed * delta * 1.8
+	_stride = lerpf(_stride, minf(speed / 6.0, 1.35) if moving else 0.0, 1.0 - exp(-9.0 * delta))
+	var gait := _stride * (1.0 - ads * 0.92)
+	pos += Vector3(0.009 * sin(_walk_t * 0.5), -0.006 + 0.005 * cos(_walk_t), 0.0) * gait
+	rot.z += cos(_walk_t * 0.5) * 0.021 * gait
+
+	var sway_goal := Vector3(-player.look_velocity.x, player.look_velocity.y, 0.0) * 0.009
+	_sway = _sway.lerp(sway_goal.limit_length(0.045), 1.0 - exp(-12.0 * delta))
+	pos += _sway * (1.0 - ads * 0.8)
+	rot.z += _sway.x * 0.85 * loose
+
+	_kick = lerpf(_kick, 0.0, 1.0 - exp(-14.0 * delta))
+	pos.z += 0.03 * _kick
+	rot.x += 0.035 * _kick
+	rot.z -= 0.017 * _kick * loose
+
+	# Pose samples the existing action clocks, so cancellation needs no animation timer.
+	if _reloading:
+		_reload_pose = 1.0 - _reload_left / current().reload_time
+	elif _pending < 0:
+		_reload_pose = 0.0
+	var t := _reload_pose
+	var lift := smoothstep(0.0, 0.24, t) - smoothstep(0.74, 1.0, t)
+	var reach := smoothstep(0.08, 0.34, t) - smoothstep(0.49, 0.76, t)
+	var catch := smoothstep(0.66, 0.75, t) - smoothstep(0.75, 0.91, t)
+	pos += Vector3(0.043, 0.016, -0.026) * lift + Vector3(0, 0.021, 0.018) * catch
+	rot += Vector3(0.093 + 0.031 * sin(t * TAU), 0.31, -0.34) * lift + Vector3(0.038, -0.035, 0.06) * catch
+	_support[_index].position = Vector3(-0.09, -0.31, 0.105) * reach
+	_support[_index].rotation.z = 0.43 * reach
+
+	if _cooldown > 0.0 and not _reloading and _switch_left <= 0.0:
+		var progress := 1.0 - _cooldown / current().fire_interval
+		var cycle := smoothstep(0.12, 0.45, progress) - smoothstep(0.45, 0.85, progress)
+		match current().cycle:
+			"pump":
+				_support[_index].position.z += 0.11 * cycle
+				rot.x -= 0.06 * cycle
+			"lever":
+				rot += Vector3(0.12, -0.04, -0.24) * cycle
+			"bolt":
+				rot.z += 0.15 * cycle
+
+	if _switch_left > 0.0:
+		var phase := 1.0 - _switch_left / SWITCH_TIME
+		var lower := smoothstep(0.0, 0.46, phase) - smoothstep(0.54, 0.94, phase)
+		pos += Vector3(0.066, -0.46, 0.05) * lower
+		rot += Vector3(-0.7, -0.18, 0.45) * lower
+
+	_holder.position = pos
+	_holder.rotation = rot
+	_holder.visible = scope_amount() < 0.85
+	var flash := _flashes[_index]
+	flash.visible = _flash_left > 0.0
+	if flash.visible:
+		flash.rotation.z = _breath * 4.3
+		flash.scale = Vector3.ONE * (0.7 + _flash_left * 6.0)
+
+func _show_model(index: int) -> void:
+	for i in _models.size():
+		_models[i].visible = i == index
+
+func _update_quality() -> void:
+	Art.finish().set_shader_parameter("quality", Settings.quality)
+	for light in _lights:
+		light.visible = Settings.quality >= 2
+
+func _build_model(w: WeaponData) -> void:
+	var body := Art.body(w.model)
+	_holder.add_child(body)
+	var right := Gloves.glove(&"right")
+	right.position.z = 0.03 if w.model == &"pistol" else (0.02 if w.model == &"smg" else 0.0)
+	body.add_child(right)
+	var support := Node3D.new()
+	body.add_child(support)
+	var left := Gloves.glove(&"compact" if w.model == &"pistol" else &"left")
+	left.position = HAND_OFFSETS.get(w.model, Vector3.ZERO)
+	support.add_child(left)
+	_support.append(support)
+
+	var muzzle := Marker3D.new()
+	muzzle.position = Art.tip(w.model)
+	body.add_child(muzzle)
+	var flash := Art.burst()
+	flash.visible = false
+	muzzle.add_child(flash)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.61, 0.28)
+	light.light_energy = 2.5
+	light.omni_range = 7.0
+	light.shadow_enabled = false
+	flash.add_child(light)
+
+	_lights.append(light)
+	_models.append(body)
+	_muzzles.append(muzzle)
+	_flashes.append(flash)
+	_ads_pos.append(Vector3(0.0, -Art.sight_height(w.model) * MODEL_SCALE, HIP_POS.z))
