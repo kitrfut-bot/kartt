@@ -1,0 +1,9 @@
+# Implementation decisions
+
+- The server is **missing**, not proven non-Godot. Follow the offline fallback. No invented transport, endpoint, messages, mock remote lobby, fake latency, server configuration, connection attempts or deployment. Online-only phases remain blocked, including the racing regression gate.
+- Keep the original archive intact. Work in the extracted Breakline project and retain its art, touch controls, tutorial, offline Play entry and Compatibility renderer. Use the requested rules as Practice defaults where they supersede the archive.
+- Blue includes the human; every other selected slot is a bot. Unequal squads are allowed. Practice setup lasts for the current application session; each match takes a private copy. Rematch uses the same setup. The free sidearm is available at zero credits.
+- The match clock, buy lock, scoring and payouts run at 30 ticks/second. Preserve the original local controller and physics cadence for input, movement and visuals. This is not a claim of network synchronization. State is memory-only. A tie, including a simultaneous wipe, pays the archive's draw income, clears round gear and replays the same round number.
+- Missing server means there is no server.cfg or WSS field: either would imply unverified capabilities. The service was not contacted. Existing practice menus are the only lobby; nothing pretends to be an online player.
+- Preserve the supplied economy. Gear can be 0–99 charges per round or −1 for unlimited. The shop sells one extra finite charge per type for the current round. Unlimited stock cannot be bought. Rebuy is an atomic purchase of the last nonempty list, before buying anything else. Team kills and friendly damage give no points.
+- Keep existing item IDs for saved references; MP40 uses the smg resource. New item models are procedural adaptations of the supplied art, with game-only tuning and supplied audio. Default offline controls retain the original mappings.
