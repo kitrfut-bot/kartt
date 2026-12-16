@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://cn518mwq6na7m"]
+
+[ext_resource type="Script" path="res://tools/world_test.gd" id="1"]
+
+[node name="WorldTest" type="Node"]
+script = ExtResource("1")
