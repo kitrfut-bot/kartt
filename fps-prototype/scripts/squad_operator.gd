@@ -1,0 +1,172 @@
+extends "res://scripts/squad_mesh.gd"
+## Cosmetic poses only. The actor retains all collision and simulation state.
+
+const TIPS := {&"rifle": 0.535, &"smg": 0.45, &"sniper": 0.708, &"pistol": 0.145}
+var crawling := false
+var reviving := false
+var reload_progress := 0.0
+var view_pitch := 0.0
+var _revive := 0.0
+var _throw := 1.0
+var _phase := 0.0
+var _stride := 0.0
+var _travel := Vector3.ZERO
+var _aim := 0.0
+var _kick := 0.0
+var _hit := 0.0
+var _pistol: bool
+var _tip: float
+var _chest: int
+var _head: int
+var _arms: Array[int] = []
+var _legs: Array[int] = []
+
+func _init(team := 0, weapon := &"rifle", slot := 0) -> void:
+	super(team, weapon, slot)
+	_phase = slot * 1.75
+	_stride = slot * 0.8
+	_tip = TIPS.get(weapon, 0.535)
+	_pistol = weapon == &"pistol"
+	_chest = rig.find_bone(&"Chest")
+	_head = rig.find_bone(&"Head")
+	for side in ["L", "R"]:
+		for part in ["Arm", "Forearm", "Hand"]:
+			_arms.append(rig.find_bone(part + side))
+		for part in ["Thigh", "Shin", "Boot"]:
+			_legs.append(rig.find_bone(part + side))
+	animate(0.0, Vector3.ZERO, false)
+
+func equip(weapon: StringName) -> void:
+	select_prop(weapon)
+	_tip = TIPS.get(weapon, 0.535)
+	_pistol = weapon == &"pistol"
+
+func throw_item() -> void:
+	_throw = 0.0
+
+func fire() -> Vector3:
+	_kick = 1.0
+	return to_global(rig.get_bone_pose(prop) * Vector3(0, 0, -_tip))
+
+func flinch() -> void:
+	_hit = 1.0
+
+func animate(dt: float, velocity: Vector3, attack: bool, windup := 0.0) -> void:
+	_phase += dt * 1.75
+	_hit = move_toward(_hit, 0.0, 5.0 * dt)
+	_kick = move_toward(_kick, 0.0, 7.0 * dt)
+	_throw = minf(1.0, _throw + dt / 0.52)
+	_revive = move_toward(_revive, 1.0 if reviving else 0.0, dt * 5.0)
+	_travel = _travel.lerp((Vector3(velocity.x, 0, velocity.z) / 4.8).limit_length(1.15), 1.0 - exp(-12.0 * dt))
+	var speed := _travel.length()
+	_stride = fmod(_stride + dt * speed * (23.0 if crawling else 13.0), TAU)
+	var breath := sin(_phase) * 0.006
+	if crawling:
+		_crawl_pose(breath, minf(1.0, speed * 4.0))
+		return
+	# Raise the hands and settle into a braced pose as the existing timer counts down.
+	var ready := 0.54 + 0.46 * smoothstep(0.0, 0.85, windup) if attack and not reviving else 0.0
+	_aim = move_toward(_aim, ready, 4.5 * dt)
+	var sway := cos(_stride) * speed
+	var bob := (absf(sin(_stride)) - 0.7) * speed * 0.066
+	var torso := Transform3D(Basis.from_euler(Vector3(-0.078 - speed * 0.12 + _hit * 0.18,
+			sway * 0.087 - 0.105 - _aim * 0.15, -0.046 * sway - 0.075 * _hit)),
+			Vector3(sway * 0.032, 0.89 + bob + breath - 0.024 * _aim, 0))
+	if _revive > 0.0:
+		torso.origin.y -= _revive * (0.40 + 0.023 * sin(_phase * 4.0))
+		torso.basis = torso.basis.rotated(Vector3.RIGHT, -0.49 * _revive)
+	rig.set_bone_pose(_chest, torso)
+	var head := Transform3D(Basis.from_euler(Vector3(view_pitch * 0.65 - _revive * 0.52 + breath - 0.077 * _aim + _hit * 0.21,
+			sin(_phase * 0.77) * 0.11 * (1.0 - _aim), -0.035 * sway + 0.087 * _aim)),
+			torso * Vector3(0.012 * _aim, 0.729, -0.027 - 0.034 * _aim))
+	rig.set_bone_pose(_head, head)
+	rig.set_bone_pose(hat, head)
+
+	var carry := Vector3(-0.48 + breath, 1.02, 0.105)
+	var raised := Vector3(view_pitch - 0.018 + _kick * 0.095, 0, 0)
+	var grip := Vector3(0.055, 0.324, -0.353).lerp(Vector3(-0.01, 0.653, -0.291), _aim)
+	if _pistol:
+		grip = Vector3(0.025, 0.34, -0.355).lerp(Vector3(-0.096, 0.619, -0.469), _aim)
+	var reload_weight := smoothstep(0.0, 0.21, reload_progress) * (1.0 - smoothstep(0.75, 1.0, reload_progress))
+	carry = carry.lerp(Vector3(0.28, 0.48, 0.65), reload_weight)
+	grip = grip.lerp(Vector3(0.1, 0.44, -0.36), reload_weight)
+	var item := Transform3D(Basis.from_euler(carry.lerp(raised, _aim)), torso * grip)
+	item.origin += item.basis.z * _kick * 0.046
+	if _revive > 0.5:
+		_hide_prop(torso.origin)
+	else:
+		rig.set_bone_pose(prop, item)
+	for i in 2:
+		var side := 2.0 * i - 1.0
+		var shoulder := torso * Vector3(side * 0.214, 0.492 + 0.028 * _aim, 0)
+		var hold := Vector3(0, -0.048, -0.222 if i == 0 else 0.018)
+		if _pistol and i == 0:
+			hold = Vector3(-0.023, -0.069, -0.034)
+		var hand := item.translated_local(hold)
+		if i == 0:
+			var reach := sin(reload_progress * PI) * reload_weight
+			hand.origin = hand.origin.lerp(Vector3(-0.13, 0.97, -0.25), reach)
+			if _throw < 1.0:
+				var arc := smoothstep(0.15, 0.72, _throw) * 2.7
+				var toss := shoulder + Vector3(-0.12, cos(arc), -sin(arc)) * 0.55
+				hand.origin = hand.origin.lerp(toss, smoothstep(0.0, 0.16, _throw) * (1.0 - smoothstep(0.7, 1.0, _throw)))
+		hand.origin = hand.origin.lerp(Vector3(side * 0.13, 0.49 + side * breath * 6.0, -0.59), _revive)
+		_arm(i, shoulder, hand, Vector3(side * 0.54, -1, 0.41))
+
+		var swing := sin(_stride) * side
+		var lift := maxf(0.0, cos(_stride) * side) * speed
+		var ankle := Vector3(side * 0.16, 0.104 + 0.185 * lift, side * 0.071)
+		ankle += _travel * (0.316 * swing)
+		if _revive > 0.0:
+			var foot := Vector3(-0.18, 0.104, -0.44) if i == 0 else Vector3(0.18, 0.104, 0.36)
+			ankle = ankle.lerp(foot, _revive)
+		var hip := torso * Vector3(side * 0.108, -0.034, 0)
+		var knee := _bend(hip, ankle, Vector3(side * 0.24, 0, -1), 0.389)
+		if i == 1:
+			knee = knee.lerp(Vector3(0.16, 0.105, 0.0), _revive)
+		_leg(i, hip, knee, ankle, Vector3(-0.51 * lift, -side * 0.158, 0))
+
+# The downed model is already tilted by its actor; negative local Z reaches the ground.
+func _crawl_pose(breath: float, speed: float) -> void:
+	var sway := sin(_stride) * speed
+	var torso := Transform3D(Basis(Vector3.BACK, 0.065 * sway), Vector3(0, 0.89, breath - 0.06))
+	var head := Transform3D(Basis(Vector3.RIGHT, 0.86), torso * Vector3(0, 0.72, 0.06))
+	rig.set_bone_pose(_chest, torso)
+	rig.set_bone_pose(_head, head)
+	rig.set_bone_pose(hat, head)
+	_hide_prop(torso.origin)
+	for i in 2:
+		var side := 2.0 * i - 1.0
+		var step := side * sway
+		var lift := cos(_stride) * side * speed * 0.11
+		var hand := Transform3D(Basis(Vector3.RIGHT, 1.35), Vector3(side * 0.28, 1.45 + 0.21 * step, -0.49 + maxf(lift, 0.0)))
+		_arm(i, torso * Vector3(side * 0.21, 0.49, 0), hand, Vector3(side, -1, 0))
+		var knee := Vector3(side * 0.22, 0.55 - 0.1 * step, -0.32 + maxf(-lift, 0.0))
+		var ankle := Vector3(side * 0.16, 0.22 - 0.12 * step, -0.15)
+		_leg(i, torso * Vector3(side * 0.108, 0, 0), knee, ankle, Vector3(-0.48, 0, 0))
+
+func _hide_prop(center: Vector3) -> void:
+	rig.set_bone_pose(prop, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.001), center))
+
+func _arm(i: int, shoulder: Vector3, hand: Transform3D, pole: Vector3) -> void:
+	var elbow := _bend(shoulder, hand.origin, pole, 0.31)
+	_limb(_arms[i * 3], shoulder, elbow, 0.308)
+	_limb(_arms[i * 3 + 1], elbow, hand.origin, 0.297)
+	rig.set_bone_pose(_arms[i * 3 + 2], hand)
+
+func _leg(i: int, hip: Vector3, knee: Vector3, ankle: Vector3, angles: Vector3) -> void:
+	_limb(_legs[i * 3], hip, knee, 0.386)
+	_limb(_legs[i * 3 + 1], knee, ankle, 0.366)
+	rig.set_bone_pose(_legs[i * 3 + 2], Transform3D(Basis.from_euler(angles), ankle))
+
+# The pole picks the plane of the bend; keep limb lengths stable throughout a stride.
+func _bend(start: Vector3, end: Vector3, pole: Vector3, length: float) -> Vector3:
+	var axis := end - start
+	var radius := sqrt(maxf(0.0, length * length - 0.25 * axis.length_squared()))
+	return (start + end) * 0.5 + pole.slide(axis.normalized()).normalized() * radius
+
+func _limb(index: int, start: Vector3, end: Vector3, rest_length: float) -> void:
+	var axis := start - end
+	var basis := Basis(Quaternion(Vector3.UP, axis.normalized()))
+	basis.y = axis / rest_length
+	rig.set_bone_pose(index, Transform3D(basis, start))
