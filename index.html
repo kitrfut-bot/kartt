@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+    <meta name="theme-color" content="#13191c">
+    <title>Fayfa Rush — Mountain Time Trial</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/src/style.css">
+  </head>
+  <body>
+    <canvas id="world" aria-label="Fayfa Rush"></canvas>
+    <main id="game"></main>
+    <div id="loading" role="status">
+      <img src="/icon.svg" alt="" width="76" height="76">
+      <strong>Fayfa Rush</strong>
+      <span>Loading the highlands…</span>
+      <button hidden onclick="location.reload()">Reload</button>
+    </div>
+    <script type="module">
+      import('/src/main.js').catch(error => {
+        console.error(error)
+        const loading = document.querySelector('#loading')
+        loading.hidden = false
+        loading.querySelector('span').textContent = 'Could not load the course. Check your connection and enable WebGL 2 or hardware acceleration.'
+        loading.querySelector('button').hidden = false
+      })
+    </script>
+  </body>
+</html>
