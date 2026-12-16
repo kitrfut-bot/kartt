@@ -1,0 +1,40 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"rifle"
+display_name = "AK-47"
+price = 900
+slot = 0
+scope = false
+model = &"rifle"
+sfx = &"rifle"
+automatic = true
+fire_interval = 0.11
+pellets = 1
+damage = 18.0
+headshot_multiplier = 2.5
+weapon_range = 120.0
+falloff_start = 25.0
+falloff_end = 70.0
+min_damage_mult = 0.5
+noise_radius = 32.0
+mag_size = 30
+reserve_start = 90
+reserve_max = 150
+reload_time = 1.7
+base_spread = 0.25
+move_spread = 1.4
+air_spread = 2.2
+shot_bloom = 0.32
+max_bloom = 2.6
+bloom_recovery = 5.0
+ads_spread_mult = 0.35
+recoil_pitch = 0.55
+recoil_yaw = 0.22
+trauma_per_shot = 0.07
+kick_strength = 1.0
+ads_fov = 52.0
+ads_sens_mult = 0.55

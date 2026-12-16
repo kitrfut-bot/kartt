@@ -1,0 +1,40 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"smg"
+display_name = "MP40"
+price = 450
+slot = 0
+scope = false
+model = &"smg"
+sfx = &"smg"
+automatic = true
+fire_interval = 0.07
+pellets = 1
+damage = 10.0
+headshot_multiplier = 2.2
+weapon_range = 70.0
+falloff_start = 12.0
+falloff_end = 40.0
+min_damage_mult = 0.45
+noise_radius = 28.0
+mag_size = 30
+reserve_start = 120
+reserve_max = 180
+reload_time = 1.6
+base_spread = 0.5
+move_spread = 0.9
+air_spread = 2.0
+shot_bloom = 0.22
+max_bloom = 3.2
+bloom_recovery = 6.0
+ads_spread_mult = 0.5
+recoil_pitch = 0.4
+recoil_yaw = 0.25
+trauma_per_shot = 0.05
+kick_strength = 0.7
+ads_fov = 60.0
+ads_sens_mult = 0.7
