@@ -1,0 +1,94 @@
+extends Control
+
+const HudEditor := preload("res://scripts/hud_editor.gd")
+const Layout := preload("res://scripts/touch_layout.gd")
+var editor := HudEditor.new()
+var failures := 0
+var underlying_presses := 0
+var closes := 0
+
+func check(ok: bool, label: String) -> void:
+	if ok:
+		print("ok ", label)
+	else:
+		failures += 1
+		printerr("FAIL ", label)
+
+func click(pos: Vector2) -> void:
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = pos
+		event.pressed = pressed
+		get_viewport().push_input(event, true)
+
+func drag(from: Vector2, to: Vector2) -> void:
+	for i in 3:
+		var event = InputEventScreenDrag.new() if i == 1 else InputEventScreenTouch.new()
+		event.index = 2
+		event.position = from if i == 0 else to
+		if i != 1:
+			event.pressed = i == 0
+		get_viewport().push_input(event, true)
+
+func _ready() -> void:
+	if not OS.get_cmdline_user_args().has("--test-defaults"):
+		printerr("Run with -- --test-defaults to protect your layout.")
+		get_tree().quit(1)
+		return
+	process_mode = PROCESS_MODE_ALWAYS
+	var under := Button.new()
+	add_child(under)
+	under.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	under.pressed.connect(func(): underlying_presses += 1)
+	var touch := TouchControls.new()
+	add_child(touch)
+	touch.set_enabled(true)
+	touch.set_active(false)
+	add_child(editor)
+	editor.closed.connect(func(): closes += 1)
+	await get_tree().process_frame
+	check(not editor.visible and Layout.current().is_empty(), "starts closed with test defaults")
+	get_tree().paused = true
+	editor.open()
+	await get_tree().process_frame
+	if OS.get_cmdline_user_args().has("--capture") and DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		DirAccess.make_dir_recursive_absolute("/tmp/verify")
+		check(get_viewport().get_texture().get_image().save_png("/tmp/verify/hud_editor.png") == OK, "editor screenshot")
+	var rect := editor._preview()
+	var initial := touch._layout(size)
+	var target := Vector2(0.45, 0.66)
+	drag(rect.position + initial[&"jump"][0] / size * rect.size, rect.position + target * rect.size)
+	check(editor._selected == &"jump" and editor._edits.has(&"jump"), "touch drag selects jump")
+	click(editor._slider.get_global_rect().end - Vector2(1, 31))
+	check(editor._slider.value == 150, "slider changes size")
+	check(initial == touch._layout(size), "draft does not change live controls")
+	click(rect.get_center())
+	check(underlying_presses == 0 and under.get_focus_mode_with_override() == FOCUS_NONE, "modal shields controls behind it")
+	click(editor.get_node("APPLY").get_global_rect().get_center())
+	touch.set_active(true)
+	check(not editor.visible and closes == 1 and under.get_focus_mode_with_override() == FOCUS_ALL, "apply closes and restores focus")
+	check(touch._button_at(target * size, size) == &"jump" and is_equal_approx(touch._layout(size)[&"jump"][1],
+			initial[&"jump"][1] * 1.5), "existing touch layer gets resized hit area")
+	check(touch._layout(size)[&"pause"] == initial[&"pause"], "untouched defaults stay put")
+	check(touch._button_at(target * Vector2(1920, 720), Vector2(1920, 720)) == &"jump", "wide landscape scaling")
+	touch.set_active(false)
+	editor.open()
+	drag(rect.position + target * rect.size, Vector2.ZERO)
+	var moved: Array = Layout.buttons(size, editor._edits)[&"jump"]
+	check(moved[0].x >= moved[1] and moved[0].y >= moved[1], "drag stays inside screen")
+	click(editor.get_node("RESET").get_global_rect().get_center())
+	check(editor._edits.is_empty(), "reset clears draft")
+	click(editor.get_node("CANCEL").get_global_rect().get_center())
+	check(touch._button_at(target * size, size) == &"jump" and closes == 2, "cancel discards reset")
+	var path := "user://layout_test_%d.cfg" % OS.get_process_id()
+	check(Layout.write_file(path, Layout.current()) == OK and Layout.read_file(path) == Layout.current(), "config round trip")
+	editor.open()
+	editor._reset()
+	editor._apply()
+	check(touch._layout(size) == initial, "apply reset restores original layout")
+	check(Layout.write_file(path, {}) == OK and Layout.read_file(path).is_empty(), "saved reset replaces config")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	get_tree().paused = false
+	get_tree().quit(failures)
