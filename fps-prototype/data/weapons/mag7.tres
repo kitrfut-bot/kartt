@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"mag7"
+display_name = "MAG-7"
+price = 850
+slot = 0
+scope = false
+model = &"mag7"
+sfx = &"pistol"
+sfx_pitch = 0.7
+automatic = false
+cycle = "none"
+fire_interval = 0.29
+pellets = 7
+damage = 11.0
+headshot_multiplier = 1.45
+weapon_range = 40.0
+falloff_start = 5.5
+falloff_end = 24.0
+min_damage_mult = 0.2
+noise_radius = 34.0
+mag_size = 8
+reserve_start = 32
+reserve_max = 56
+reload_time = 1.85
+base_spread = 3.6
+move_spread = 1.0
+air_spread = 2.4
+shot_bloom = 1.3
+max_bloom = 3.2
+bloom_recovery = 3.5
+ads_spread_mult = 0.76
+recoil_pitch = 2.0
+recoil_yaw = 0.48
+trauma_per_shot = 0.11
+kick_strength = 1.3
+ads_fov = 60.0
+ads_sens_mult = 0.68
