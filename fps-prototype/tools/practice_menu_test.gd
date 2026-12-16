@@ -1,0 +1,146 @@
+## godot --headless --path . --script res://tools/practice_menu_test.gd -- --test-defaults
+extends SceneTree
+
+var _lobby: Control
+var _failures := 0
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _check(ok: bool, message: String) -> void:
+	if not ok:
+		printerr("FAIL: ", message)
+		_failures += 1
+	else:
+		print("  ok   ", message)
+
+func _press(label: String) -> void:
+	var target: Control = _lobby._menu
+	if _lobby._setup.visible:
+		target = _lobby._setup
+	elif _lobby._guide.visible:
+		target = _lobby._guide
+	var button := target.find_child(label, true, false) as Button
+	var available := button != null and button.is_visible_in_tree() and not button.disabled
+	_check(available, "%s/%s available" % [target.name, label])
+	if available:
+		button.pressed.emit()
+
+func _capture(screen: String) -> void:
+	if "--capture" in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless":
+		DirAccess.make_dir_recursive_absolute("/tmp/verify")
+		await RenderingServer.frame_post_draw
+		_check(root.get_texture().get_image().save_png("/tmp/verify/practice_%s.png" % screen) == OK,
+				"Captured " + screen)
+
+func _run() -> void:
+	var settings := root.get_node("Settings")
+	_lobby = load("res://scenes/lobby.tscn").instantiate()
+	root.add_child(_lobby)
+	current_scene = _lobby
+	await process_frame
+	_check(_lobby._play.has_focus(), "Play has initial focus")
+	_press("PRACTICE SETUP")
+	_press("blue_size_2")
+	_press("red_size_3")
+	_press("rounds_to_win_plus")
+	_press("buy_time_minus")
+	_press("round_time_plus")
+	var credits := _lobby._setup.find_child("starting_coins", true, false) as LineEdit
+	credits.text = "1234"
+	_check(settings.practice.blue_size == 4, "Edits stay local until applied")
+	await _capture("setup")
+	_press("KIT + MAP")
+	_press("map_id")
+	_press("unlimited_ammo")
+	_press("grenades_minus")
+	_press("walls_plus")
+	await _capture("gear")
+	_press("COMBAT")
+	_press("headshot_only")
+	_press("friendly_fire")
+	_press("knock_revive")
+	_press("bot_difficulty")
+	_press("aim_assist")
+	_press("camera_mode")
+	await _capture("combat")
+	_press("APPLY")
+	var rules: PracticeRules = settings.practice
+	_check(rules.map_id == 1 and _lobby._arena.text == "Foundry", "Arena applied to lobby")
+	_check(rules.aim_assist == 2 and rules.camera_mode == 1, "Camera and assist choices applied")
+	_check(rules.headshot_only and rules.friendly_fire and not rules.knock_revive and rules.bot_difficulty == 2, "Combat overrides applied")
+	_check(rules.unlimited_ammo and rules.grenades == 0 and rules.walls == 3, "Equipment overrides applied")
+	_check(rules.blue_size == 2 and rules.red_size == 3 and rules.rounds_to_win == 5,
+			"Uneven squads and win target applied")
+	_check(rules.buy_time == 10 and rules.round_time == 135 and rules.starting_coins == 1234,
+			"Both timers and exact credit entry applied")
+	_check(_lobby._teams.text == "2v3 vs Bots" and _lobby._target.text == "First to 5"
+			and _lobby._play.has_focus(), "Lobby summary and Play focus restored")
+	await _capture("lobby")
+	_press("HOW TO PLAY")
+	_check("2v3" in _lobby._guide_title.text and "5 rounds" in _lobby._guide_goal.text, "Guide reflects rules")
+	await _capture("guide")
+	_press("BACK")
+	_press("PRACTICE SETUP")
+	_press("DEFAULTS")
+	_press("back")
+	_check(not _lobby._setup.visible and _lobby._menu.visible and _lobby._play.has_focus()
+			and settings.practice.blue_size == 2, "Practice Back discards draft and restores Play")
+	_press("PRACTICE SETUP")
+	credits.text = "100000"
+	_press("starting_coins_plus")
+	_check(credits.text == "99999", "Credit cap")
+	_press("DEFAULTS")
+	_press("APPLY")
+	_check(settings.practice.blue_size == 4 and settings.practice.starting_coins == 1000,
+			"Defaults restored")
+	_press("PRACTICE SETUP")
+	_press("blue_size_1")
+	_lobby.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	_check(not _lobby._setup.visible and settings.practice.blue_size == 4, "Device back cancels")
+	_press("PRACTICE SETUP")
+	_press("blue_size_1")
+	_press("red_size_3")
+	_lobby.find_child("rounds_to_win", true, false).text = "1"
+	credits.text = "0"
+	_press("KIT + MAP")
+	_press("map_id")
+	_press("APPLY")
+	_press("PLAY")
+	await scene_changed
+	_check(current_scene.bots_root.get_child_count() == 3 and current_scene.match_mgr.player_coins == 0,
+			"One tap on Play starts the configured practice match")
+	_check(current_scene.match_mgr.rules.map_id == 1 and current_scene.level.blue_spawns[2].x == 13.0, "Lobby selection loads Foundry")
+	await _capture("buy")
+	for action in ["PLAY AGAIN", "MAIN MENU"]:
+		var game := current_scene
+		var manager = game.match_mgr
+		manager.ready_up()
+		for rival in game.bots_root.get_children():
+			rival.take_damage(1000.0, rival.position, true, game.player)
+		for tick in 5:
+			await physics_frame
+		manager.sim.ticks_left = 1
+		for tick in 5:
+			await physics_frame
+		_check(paused and game.hud._over_panel.visible, "End board shown before " + action)
+		game.hud._over_panel.find_child(action, true, false).pressed.emit()
+		await scene_changed
+		if action == "PLAY AGAIN":
+			_check(not paused and current_scene.match_mgr.rules.red_size == 3 and current_scene.match_mgr.score == [0, 0], "Play Again resets match and keeps setup")
+		else:
+			_check(not paused and current_scene._play.visible and current_scene._teams.text == "1v3 vs Bots", "Main Menu restores lobby and input")
+	_lobby = current_scene
+	_press("PRACTICE SETUP")
+	_press("KIT + MAP")
+	_press("map_id")
+	_press("APPLY")
+	_press("PLAY")
+	await scene_changed
+	_check(current_scene.match_mgr.rules.map_id == 0 and current_scene.level.blue_spawns[2].x == 9.0, "Switch back to Port 08")
+	current_scene.queue_free()
+	for voice in root.get_node("SFX").get_children():
+		if voice is AudioStreamPlayer or voice is AudioStreamPlayer3D:
+			voice.stop()
+	await create_timer(0.15).timeout
+	quit(1 if _failures else 0)
