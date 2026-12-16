@@ -1,0 +1,20 @@
+class_name PracticeRules
+extends Resource
+## Editable lobby values; the active simulation receives a separate copy.
+
+@export_range(1, 4) var blue_size := 4
+@export_range(1, 4) var red_size := 4
+@export_range(1, 13) var rounds_to_win := 4
+@export_range(5, 60) var buy_time := 15
+@export_range(30, 300) var round_time := 120
+@export_range(0, 99999) var starting_coins := 1000
+
+func locked_copy() -> PracticeRules:
+	var copy := duplicate() as PracticeRules
+	copy.blue_size = clampi(blue_size, 1, 4)
+	copy.red_size = clampi(red_size, 1, 4)
+	copy.rounds_to_win = clampi(rounds_to_win, 1, 13)
+	copy.buy_time = clampi(buy_time, 5, 60)
+	copy.round_time = clampi(round_time, 30, 300)
+	copy.starting_coins = clampi(starting_coins, 0, 99999)
+	return copy
