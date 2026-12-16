@@ -1,0 +1,40 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"pistol"
+display_name = "Pistol"
+price = 0
+slot = 1
+scope = false
+model = &"pistol"
+sfx = &"pistol"
+automatic = false
+fire_interval = 0.18
+pellets = 1
+damage = 22.0
+headshot_multiplier = 2.5
+weapon_range = 80.0
+falloff_start = 15.0
+falloff_end = 50.0
+min_damage_mult = 0.6
+noise_radius = 24.0
+mag_size = 12
+reserve_start = 48
+reserve_max = 72
+reload_time = 1.2
+base_spread = 0.3
+move_spread = 1.2
+air_spread = 2.0
+shot_bloom = 0.5
+max_bloom = 3.0
+bloom_recovery = 6.0
+ads_spread_mult = 0.4
+recoil_pitch = 1.2
+recoil_yaw = 0.3
+trauma_per_shot = 0.05
+kick_strength = 0.8
+ads_fov = 62.0
+ads_sens_mult = 0.75
