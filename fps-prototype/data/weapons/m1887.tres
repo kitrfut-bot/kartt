@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"m1887"
+display_name = "M1887"
+price = 950
+slot = 0
+scope = false
+model = &"m1887"
+sfx = &"sniper"
+sfx_pitch = 0.82
+automatic = false
+cycle = "lever"
+fire_interval = 0.62
+pellets = 10
+damage = 12.0
+headshot_multiplier = 1.6
+weapon_range = 36.0
+falloff_start = 5.0
+falloff_end = 22.0
+min_damage_mult = 0.16
+noise_radius = 42.0
+mag_size = 2
+reserve_start = 20
+reserve_max = 36
+reload_time = 1.55
+base_spread = 4.1
+move_spread = 1.1
+air_spread = 2.6
+shot_bloom = 1.1
+max_bloom = 2.4
+bloom_recovery = 4.5
+ads_spread_mult = 0.75
+recoil_pitch = 3.8
+recoil_yaw = 0.7
+trauma_per_shot = 0.22
+kick_strength = 1.9
+ads_fov = 61.0
+ads_sens_mult = 0.7
