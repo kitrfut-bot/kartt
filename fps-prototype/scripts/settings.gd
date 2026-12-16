@@ -1,0 +1,67 @@
+extends Node
+
+signal quality_changed
+signal audio_changed
+signal controls_changed
+
+const PATH := "user://breakline.cfg"
+const PRESETS := ["Low", "Medium", "High", "Ultra HDR", "Extreme"]
+const SCALES := [0.65, 0.82, 1.0, 1.0, 1.0]
+const AA := [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X,
+		Viewport.MSAA_2X, Viewport.MSAA_4X]
+const FRAME_LIMITS := [30, 60, 90, 120]
+
+var muted := false
+var quality := 1 if OS.has_feature("mobile") or OS.has_feature("web") else 2
+var frame_limit := 60
+var music_volume := 0.55
+var effects_volume := 0.85
+var ambience_volume := 0.55
+var sensitivity := 1.0
+var shake := 0.65
+var fov := 80.0
+
+func _ready() -> void:
+	get_tree().quit_on_go_back = false
+	var config := ConfigFile.new()
+	if not OS.get_cmdline_user_args().has("--test-defaults") and config.load(PATH) == OK:
+		restore(config)
+	apply_graphics()
+	update_mute()
+
+func restore(config: ConfigFile) -> void:
+	var mute_value: Variant = config.get_value("settings", "muted", false)
+	muted = mute_value is bool and mute_value
+	quality = int(_read(config, "quality", quality, 0, PRESETS.size() - 1))
+	var limit := int(_read(config, "frame_limit", 60, 30, 120))
+	frame_limit = limit if limit in FRAME_LIMITS else 60
+	music_volume = _read(config, "music_volume", music_volume)
+	effects_volume = _read(config, "effects_volume", effects_volume)
+	ambience_volume = _read(config, "ambience_volume", ambience_volume)
+	sensitivity = _read(config, "sensitivity", sensitivity, 0.3, 2.0)
+	shake = _read(config, "shake", shake)
+	fov = _read(config, "fov", fov, 65.0, 95.0)
+
+func _read(config: ConfigFile, key: String, fallback: float, minimum := 0.0, maximum := 1.0) -> float:
+	var value: Variant = config.get_value("settings", key, fallback)
+	if (value is float or value is int) and is_finite(float(value)):
+		return clampf(float(value), minimum, maximum)
+	return fallback
+
+func save() -> void:
+	var config := ConfigFile.new()
+	for key in ["muted", "quality", "frame_limit", "music_volume", "effects_volume", "ambience_volume",
+			"sensitivity", "shake", "fov"]:
+		config.set_value("settings", key, get(key))
+	if config.save(PATH) != OK:
+		push_warning("Could not save player preferences.")
+
+func apply_graphics() -> void:
+	get_viewport().scaling_3d_scale = SCALES[quality]
+	get_viewport().msaa_3d = AA[quality]
+	if DisplayServer.get_name() != "headless":
+		Engine.max_fps = frame_limit
+	quality_changed.emit()
+
+func update_mute() -> void:
+	AudioServer.set_bus_mute(0, muted)
