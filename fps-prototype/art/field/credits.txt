@@ -1,0 +1,19 @@
+BREAKLINE — lobby art
+
+Original composite, matte painting, texture work and color treatment. Includes
+cropped and modified portions of the following public domain U.S. Army images:
+
+"U.S. Army Soldier overlooks mountain range during NTC 24-04"
+Spc. David Poleski, U.S. Army (2024), DVIDS 8284176
+https://www.dvidshub.net/image/8284176/us-army-soldier-overlooks-mountain-range-during-ntc-24-04
+
+"Soldiers at sunset" (sky only)
+SSG Victor Joecks, DVIDS 2563054
+https://www.dvidshub.net/image/2563054/soldiers-sunset
+
+The appearance of U.S. Department of Defense (DoD) visual information does not
+imply or constitute DoD endorsement. No affiliation or endorsement by any
+individual shown is implied.
+
+The wordmark was created using Anton, Copyright 2020 The Anton Project Authors,
+under the SIL Open Font License, Version 1.1. See art/fonts/Anton-OFL.txt.
