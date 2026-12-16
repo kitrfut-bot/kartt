@@ -1,0 +1,80 @@
+You are an expert Three.js game developer, vehicle-gameplay programmer, and mobile UX designer.
+
+Build a polished, playable 3D mountain-road driving game called **Fayfa Rush**. Use the supplied DESIGN.md as the source of truth. The game is an original experience inspired by scenic mountain roads in Fayfa, Jazan, Saudi Arabia. Do not copy the reference site's exact branding, code, artwork, or proprietary assets.
+
+## TECH STACK
+- Three.js with modern JavaScript or TypeScript.
+- Use a proper physics solution suitable for a browser-based vehicle game.
+- Organize the project into clean modules.
+- Make it run in a modern desktop browser and Android mobile browser.
+- Do not use Godot or Unity.
+- Do not create a static mockup: the car must be genuinely drivable.
+
+## CORE REQUIREMENTS
+1. Create a scenic, winding 3D mountain route with elevation changes, hairpin turns, valleys, roadside barriers, road markings, checkpoints, and a start/finish area.
+2. Create one polished, original sports car with working wheels, steering, suspension response, acceleration, braking, reverse, and handbrake.
+3. Implement an arcade-style driving model with smooth acceleration, speed-sensitive steering, grip, and controllable drift.
+4. Add a smooth third-person chase camera and a camera toggle.
+5. Add a complete run loop: main menu → start run → checkpoints → finish → results → retry.
+6. Show speed, timer, checkpoint progress, recording state, and best time in the HUD.
+7. Save settings and the player's best time locally.
+8. Include pause, resume, restart, reset-car, audio, graphics, and language controls. Every visible control must work.
+
+## CONTROLS
+Desktop:
+- W / Up: accelerate
+- S / Down: brake and reverse
+- A / Left: steer left
+- D / Right: steer right
+- Space: handbrake
+- Shift: optional boost
+- C: change camera
+- R: reset car
+- Esc: pause
+
+Mobile:
+- Landscape-first responsive layout.
+- Left/right steering controls or a virtual steering wheel.
+- Large accelerator and brake pedals.
+- Handbrake, camera, and reset controls.
+- Multi-touch must allow steering and accelerating at the same time.
+- Add pressed feedback, haptics only where supported, and safe-area spacing.
+- Prevent the game canvas from scrolling while the player is using touch controls.
+
+## VISUAL QUALITY
+- Create a beautiful mountain environment with layered terrain, cliffs, distant peaks, trees, rocks, and atmospheric haze.
+- Use realistic road proportions, clear lane markings, barriers, and readable checkpoint gates.
+- Use natural daylight, attractive materials, and restrained post-processing.
+- Make the car visually appealing without real-world logos or trademarked badges.
+- Add engine, tire, wind, checkpoint, and UI sounds with volume settings.
+- Support English and Arabic UI, including correct right-to-left layout for Arabic.
+
+## PERFORMANCE
+Target smooth gameplay on mid-range Android phones:
+- Provide Low / Medium / High graphics presets.
+- Use instancing or merged geometry for repeated objects.
+- Use efficient shadows, texture compression where available, LOD, and frustum culling.
+- Avoid excessive real-time lights, expensive post-processing, and huge uncompressed textures.
+- Scale render resolution based on device performance.
+- Pause or reduce rendering when the tab is hidden.
+- Keep touch input responsive and avoid unnecessary per-frame allocations.
+
+## DEVELOPMENT RULES
+- First inspect the existing project files and preserve working code where possible.
+- If the project is empty, create the complete project structure and all required files.
+- Implement real gameplay systems, not placeholder buttons or fake interactions.
+- Do not leave TODOs for core features.
+- Do not claim multiplayer, online leaderboards, or cloud saving unless they are actually implemented and connected to a working backend.
+- Handle loading failures and show a useful loading/error screen.
+- Keep code readable, modular, and commented where the logic is non-obvious.
+- Do not spend time creating test suites; focus on implementing the playable game.
+
+## REQUIRED DELIVERY
+Deliver:
+1. The complete runnable project.
+2. A clear file/folder structure.
+3. Setup and run instructions.
+4. A concise list of implemented features and any genuine limitations.
+5. A final pass ensuring all menu buttons and controls are connected to real functionality.
+
+Start by building the playable MVP defined in DESIGN.md. Prioritize driving feel, route readability, mobile controls, and stable performance over decorative extras.
