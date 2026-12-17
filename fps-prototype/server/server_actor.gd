@@ -34,7 +34,8 @@ func spawn(root: Node3D, rules: PracticeRules, team: int, point: Vector3) -> voi
 		area.get_child(0).owner = null
 		area.reparent(body, false)
 		area.actor = body
-		area.collision_layer = 32 if team == 0 else 8
+		area.collision_layer = Combatant.HIT_LAYERS[team]
+		body.weapons.hit_exclusions.append(area.get_rid())
 	template.free()
 	body.add_child(gear)
 	gear.setup(body, true)
