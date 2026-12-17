@@ -27,11 +27,12 @@ func start_match() -> void:
 	Net.effect.connect(_effect)
 	Net.notice.connect(_notice)
 	Net.closed.connect(_closed)
-	sim.start(PracticeRules.new())
+	sim.start(Net.match_info.rules)
 	sim.phase = Phase.IDLE
 	field_gear.replica = true
 	_player.frozen = true
 	_player.rules = rules
+	_player.configure_view()
 	_hud.online_controls()
 	_hud.show_message("SYNCHRONIZING", 3)
 
@@ -133,6 +134,7 @@ func _snapshot(data: Dictionary) -> void:
 		if not _remote.has(key):
 			var proxy := BOT_SCENE.instantiate()
 			proxy.set_script(Remote)
+			proxy.rules = rules
 			_bots_root.add_child(proxy)
 			proxy.setup(key, side, row.name, side == _side)
 			_remote[key] = proxy
@@ -249,6 +251,8 @@ func _effect(event: Dictionary) -> void:
 			if actor:
 				actor.avatar.flinch()
 			if by == _local:
+				if int(key >= RoundSimulation.SLOTS) != _side:
+					_hud.frost_hit(event.get("gun", ""), int(event.get("evo", 0)))
 				_hud.show_damage(int(event.amount), event.head)
 				_player.weapons.hit_confirmed.emit(false, event.head)
 				SFX.play(&"hit_head" if event.head else &"hit")
@@ -261,7 +265,12 @@ func _effect(event: Dictionary) -> void:
 			_hud.add_feed(victim + "   /   REVIVED", HUD.BLUE)
 			SFX.play(&"revive")
 		"death":
-			_hud.add_feed("%s   /   %s" % [_names.get(by, "Grenade"), victim], HUD.GOLD if by == _local else Color.WHITE)
+			var gun := StringName(event.get("gun", ""))
+			var weapon := Catalog.weapon(gun).display_name if gun in HUD.Evo.SKINS else "Grenade"
+			var tint := HUD.GOLD if by == _local else Color.WHITE
+			var enemy_kill := by == _local and int(key >= RoundSimulation.SLOTS) != _side
+			_hud.add_elimination(_names.get(by, "Grenade"), victim, weapon, event.head, tint,
+				gun, int(event.get("evo", 0)), enemy_kill, event.get("last", false))
 			if by == _local:
 				_player.weapons.hit_confirmed.emit(true, event.head)
 				SFX.play(&"kill")

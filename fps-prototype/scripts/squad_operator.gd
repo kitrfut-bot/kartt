@@ -37,10 +37,10 @@ func _init(team := 0, weapon := &"rifle", slot := 0) -> void:
 			_legs.append(rig.find_bone(part + side))
 	animate(0.0, Vector3.ZERO, false)
 
-func equip(weapon: StringName) -> void:
-	if _kind == weapon:
+func equip(weapon: StringName, level := 0) -> void:
+	if _kind == weapon and _evo_level == level:
 		return
-	select_prop(weapon)
+	select_prop(weapon, level)
 	_shot_age = 1.0
 	_tip = TIPS.get(weapon, 0.535)
 	_pistol = weapon == &"pistol"
@@ -113,11 +113,12 @@ func animate(dt: float, velocity: Vector3, attack: bool, windup := 0.0) -> void:
 	if _revive > 0.5:
 		_hide_prop(torso.origin)
 	elif _shotgun:
-		var cycle := Art.action_weight(_kind, _shot_age, reload_progress)
-		item.basis = item.basis.rotated(item.basis.x, cycle * (0.17 if _kind == &"m1887" else -0.09))
+		if Art.has_action(_kind):
+			var cycle := Art.action_weight(_kind, _shot_age, reload_progress)
+			item.basis = item.basis.rotated(item.basis.x, cycle * (0.17 if _kind == &"m1887" else -0.09))
+			motion = Art.pose_action(_shotgun, _kind, cycle)
 		_shotgun.transform = item.translated_local(PROP_ORIGIN).scaled_local(Vector3.ONE * PROP_SCALE)
 		_shotgun.show()
-		motion = Art.pose_action(_shotgun, _kind, cycle)
 	else:
 		rig.set_bone_pose(prop, item)
 	for i in 2:

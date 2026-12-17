@@ -101,10 +101,8 @@ func _ready() -> void:
 	add_to_group("bots")
 	health = max_health
 	reaction_time *= [1.45, 1.0, 0.7][rules.bot_difficulty]
-	# Player rays skip the friendly layer unless the round allows friendly fire.
-	var hit_layer := 8 if team != TEAM_BLUE or rules.friendly_fire else 32
-	hit_body.collision_layer = hit_layer
-	hit_head.collision_layer = hit_layer
+	hit_body.collision_layer = HIT_LAYERS[team]
+	hit_head.collision_layer = HIT_LAYERS[team]
 	hit_body.actor = self
 	hit_head.actor = self
 	_weapon = Catalog.weapon(weapon_id)
