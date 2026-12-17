@@ -194,11 +194,17 @@ func _preview() -> void:
 		_yaw = 0.0
 		_spin = create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 		_spin.tween_property(self, "_yaw", TAU, 1.25)
+		_effects.play(&"reload", _accent)
 	else:
+		if _level == 3:
+			_effects.trail(_effects.size * Vector2(0.16, 0.72), _effects.size * 0.5, _accent)
+		elif _level == 7:
+			_effects.play(&"final", _accent)
 		_effects.play(Evo.EFFECTS[_level - 1], _accent)
 
 func _process(delta: float) -> void:
 	_time += delta
+	Evo.recharge(_model, _effects.progress(&"reload"))
 	_orbit.position.y = sin(_time * 1.7) * 0.009
 	_orbit.rotation = Vector3(0.072, _yaw + 0.12 * sin(_time * 0.8), 0.0)
 	_page.queue_redraw()

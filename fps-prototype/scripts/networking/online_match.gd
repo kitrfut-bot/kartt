@@ -268,7 +268,10 @@ func _effect(event: Dictionary) -> void:
 			var gun := StringName(event.get("gun", ""))
 			var weapon := Catalog.weapon(gun).display_name if gun in HUD.Evo.SKINS else "Grenade"
 			var tint := HUD.GOLD if by == _local else Color.WHITE
-			var enemy_kill := by == _local and int(key >= RoundSimulation.SLOTS) != _side
+			var enemy := by >= 0 and (by >= RoundSimulation.SLOTS) != (key >= RoundSimulation.SLOTS)
+			var enemy_kill := by == _local and enemy
+			if enemy and event.get("evo", 0) > 0 and gun in HUD.Evo.SKINS and event.has("point"):
+				Bloom.spawn(self, _vec(event.point), HUD.Evo.accent(gun), event.last)
 			_hud.add_elimination(_names.get(by, "Grenade"), victim, weapon, event.head, tint,
 				gun, int(event.get("evo", 0)), enemy_kill, event.get("last", false))
 			if by == _local:

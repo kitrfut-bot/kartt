@@ -150,6 +150,12 @@ func run() -> void:
 		fail("remote sidearm skin missing at spawn")
 		return
 	checkpoint("both room and match use the applied mods")
+	# Both clients must inspect the starting skin before either replaces it.
+	var marker := code_file + (".host" if host else ".guest")
+	var peer_marker := code_file + (".guest" if host else ".host")
+	FileAccess.open(marker, FileAccess.WRITE).close()
+	while not FileAccess.file_exists(peer_marker):
+		await process_frame
 	var order := &"m590" if host else &"smg"
 	mm.try_buy(order)
 	while game.player.weapons.current().id != order:

@@ -10,7 +10,9 @@ Open **fps-prototype/project.godot** in **Godot 4.7 stable** (GL Compatibility) 
 
 Open **Weapons** in the lobby, select a gun, then choose **Lv. 1–7**. Drag the model to rotate it, tap **Preview** to replay the selected effect, then **Equip** to save that level for the gun. **Remove** restores its standard finish. All levels are available immediately.
 
-Levels build on each other: ice finish, switch animation, shot burst and trails, hit effect, animated kill feed, elimination confirmation, then **Quatra** for eliminating the last standing opponent. Skins are cosmetic in both Play with Bots and Custom. In Custom, other players see your finish and animated feed. Players still buy their loadouts normally.
+Every equipped Winter Evo skin has a glowing reload animation, ice trails and a crystal burst on enemy eliminations. Eliminating the last standing opponent triggers **Final Shot** in every team size, including 1v1. A knock alone does not count.
+
+Higher levels add the switch animation, shot burst, hit effect, animated kill feed, elimination medal and the **Quatra** crown on Final Shot. Skins are cosmetic in both Play with Bots and Custom. In Custom, other players see your finish, trails and elimination crystals. Players still buy their loadouts normally.
 
 ## Deploy the game server with a phone
 

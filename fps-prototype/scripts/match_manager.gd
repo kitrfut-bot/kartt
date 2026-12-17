@@ -6,6 +6,7 @@ signal buy_menu_changed(open: bool)
 signal match_ended(victory: bool)
 signal summary_started
 
+const Bloom := preload("res://scripts/frost_bloom.gd")
 const Phase := RoundSimulation.Phase
 const ROUND_END_TIME := RoundSimulation.SUMMARY_SECONDS
 const BOT_SCENE := preload("res://scenes/bot.tscn")
@@ -330,6 +331,8 @@ func _elimination(victim: Combatant, head: bool, killer: Combatant) -> void:
 		var local_kill := actor == 0 and victim.team != _player.team
 		var last := local_kill and not _bots().any(func(bot): return bot.team == victim.team and bot.is_standing())
 		var level := Settings.evo_level(hit.gun) if actor == 0 else 0
+		if local_kill and level > 0:
+			Bloom.spawn(self, victim.global_position, Settings.Evo.accent(hit.gun), last)
 		_hud.add_elimination(hit.name, _name_of(victim), hit.weapon, head, color, hit.gun, level, local_kill, last)
 		if victim == _player:
 			_hud.show_recap("%s   /   %s   /   %d DMG%s" % [hit.name, hit.weapon, hit.amount, "   HEADSHOT" if head else ""])

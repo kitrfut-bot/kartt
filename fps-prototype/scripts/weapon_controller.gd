@@ -12,6 +12,7 @@ signal spread_changed(degrees: float)
 signal body_blocked
 signal hit_confirmed(killed: bool, head: bool)
 signal traced(end: Vector3)
+signal frost_traced(start: Vector3, end: Vector3, tint: Color)
 signal shot_fired(origin: Vector3, noise_radius: float)
 
 const SWITCH_TIME := 0.30
@@ -314,8 +315,10 @@ func _aim_basis(eye: Vector3, reach: float) -> Basis:
 	return Basis.looking_at(point - eye, view.basis.y)
 
 func _tracer(start: Vector3, end: Vector3, id: StringName) -> void:
-	if Settings.Evo.unlocked(Settings.evo_level(id), &"spread"):
-		Fx.tracer(start, end, Settings.Evo.accent(id), 0.022, 0.12)
+	if Settings.evo_level(id) > 0:
+		var tint := Settings.Evo.accent(id)
+		Fx.frost_trail(start, end, tint)
+		frost_traced.emit(start, end, tint)
 	else:
 		Fx.tracer(start, end)
 
@@ -426,6 +429,7 @@ func _animate(delta: float) -> void:
 	elif _pending < 0:
 		_reload_pose = 0.0
 	var t := _reload_pose
+	Settings.Evo.recharge(_models[_index], t if _reloading else 0.0)
 	var kind := current().model
 	var lift := smoothstep(0.0, 0.24, t) - smoothstep(0.74, 1.0, t)
 	var reach := smoothstep(0.08, 0.34, t) - smoothstep(0.49, 0.76, t)
