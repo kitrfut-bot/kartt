@@ -1,0 +1,71 @@
+extends Node
+
+var failures := 0
+var game
+var capture := false
+
+func frames(count: int) -> void:
+	for i in count:
+		await get_tree().physics_frame
+
+func check(ok: bool, label: String) -> void:
+	if ok:
+		print("ok ", label)
+	else:
+		printerr("FAIL ", label)
+		failures += 1
+
+func shot(label: String) -> void:
+	if capture:
+		await RenderingServer.frame_post_draw
+		var path := "/tmp/verify/%s.png" % label
+		check(get_viewport().get_texture().get_image().save_png(path) == OK, "Captured " + label)
+
+func button(key: StringName, held: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = 1
+	event.position = get_viewport().get_screen_transform() * game.touch._layout(game.touch._ui.size)[key][0]
+	event.pressed = held
+	Input.parse_input_event(event)
+	await frames(3)
+
+func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	capture = args.has("--capture") and DisplayServer.get_name() != "headless"
+	if capture:
+		DirAccess.make_dir_recursive_absolute("/tmp/verify")
+		Settings.quality = 0
+		Settings.apply_graphics()
+	Settings.practice.unlimited_ammo = true
+	game = preload("res://scenes/main.tscn").instantiate()
+	add_child(game)
+	var mm: MatchManager = game.match_mgr
+	await frames(3)
+	check(mm.try_buy(&"m590"), "equip from shop")
+	mm.ready_up()
+	await frames(5)
+	await shot("practice_fpp")
+	game.touch.set_enabled(true)
+	await button(&"view_toggle", true)
+	await button(&"view_toggle", false)
+	check(game.player.third_person, "touch toggles shoulder view")
+	var shoulder: float = game.player.shoulder_side
+	await button(&"shoulder", true)
+	await button(&"shoulder", false)
+	check(game.player.shoulder_side == -shoulder, "touch shoulder swap")
+	await frames(3)
+	await shot("practice_tpp")
+	await button(&"grenade", true)
+	check(mm.field_gear._view._preview.visible, "touch previews arc")
+	await shot("practice_arc")
+	await button(&"grenade", false)
+	check(mm.field_gear.grenades == 0, "touch releases throwable")
+	await button(&"view_toggle", true)
+	await button(&"view_toggle", false)
+	check(not game.player.third_person, "return to first person")
+	game.queue_free()
+	for voice in SFX.get_children():
+		if voice is AudioStreamPlayer or voice is AudioStreamPlayer3D:
+			voice.stop()
+	await get_tree().create_timer(0.18).timeout
+	get_tree().quit(int(failures > 0))

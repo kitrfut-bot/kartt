@@ -1,0 +1,41 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"sniper"
+display_name = "AWM"
+price = 1200
+slot = 0
+scope = true
+model = &"sniper"
+sfx = &"sniper"
+automatic = false
+cycle = "bolt"
+fire_interval = 1.25
+pellets = 1
+damage = 200.0
+headshot_multiplier = 2.5
+weapon_range = 250.0
+falloff_start = 200.0
+falloff_end = 250.0
+min_damage_mult = 1.0
+noise_radius = 55.0
+mag_size = 5
+reserve_start = 15
+reserve_max = 25
+reload_time = 2.6
+base_spread = 2.2
+move_spread = 3.0
+air_spread = 4.0
+shot_bloom = 0.0
+max_bloom = 0.0
+bloom_recovery = 5.0
+ads_spread_mult = 0.03
+recoil_pitch = 4.0
+recoil_yaw = 0.5
+trauma_per_shot = 0.3
+kick_strength = 2.0
+ads_fov = 20.0
+ads_sens_mult = 0.3
