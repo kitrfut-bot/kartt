@@ -12,12 +12,15 @@ signal ready_requested
 
 const UI := preload("res://scripts/game_ui.gd")
 const Scoreboard := preload("res://scripts/scoreboard.gd")
+const Evo := preload("res://scripts/frost_evo.gd")
+const FrostEffects := preload("res://scripts/frost_effects.gd")
 const GAME_LAYER := 10
 const BLUE := Scoreboard.BLUE
 const RED := Scoreboard.RED
 const GOLD := Color("efbd58")
 const PIP_OFF := Color(0.22, 0.22, 0.25, 0.9)
 
+var _frost := FrostEffects.new()
 var _player: Player
 var _reticle: Reticle
 var _hp_bar: ProgressBar
@@ -76,7 +79,8 @@ func bind(player: Player) -> void:
 	player.damaged.connect(_on_damaged)
 	var w := player.weapons
 	w.ammo_changed.connect(_on_ammo_changed)
-	w.weapon_switched.connect(func(_i: int, n: String) -> void: _weapon_label.text = n)
+	w.weapon_switched.connect(_on_weapon)
+	w.shot_fired.connect(func(_origin, _noise): _local_fx(&"spread"))
 	w.reload_started.connect(_on_reload_started)
 	w.reload_finished.connect(func() -> void: _reload_bar.visible = false)
 	w.hit_confirmed.connect(_reticle.show_hit)
@@ -166,7 +170,22 @@ func add_feed(text: String, color: Color) -> void:
 	line.add_theme_color_override("font_color", color)
 	_feed_line(line)
 
-func add_elimination(killer: String, victim: String, weapon: String, head: bool, color: Color) -> void:
+func _on_weapon(_index: int, label: String) -> void:
+	_weapon_label.text = label
+	if not _player.frozen:
+		_local_fx(&"switch")
+
+func _local_fx(effect: StringName) -> void:
+	var id := _player.weapons.current().id
+	if Evo.unlocked(Settings.evo_level(id), effect):
+		_frost.play(effect, Evo.accent(id))
+
+func frost_hit(id: StringName, level: int) -> void:
+	if Evo.unlocked(level, &"hit"):
+		_frost.play(&"hit", Evo.accent(id))
+
+func add_elimination(killer: String, victim: String, weapon: String, head: bool, color: Color,
+		id := &"", level := 0, local_enemy_kill := false, last := false) -> void:
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 8)
 	var plate := PanelContainer.new()
@@ -194,6 +213,11 @@ func add_elimination(killer: String, victim: String, weapon: String, head: bool,
 		line.add_child(mark)
 	line.add_child(UI.label(victim, 21))
 	_feed_line(plate)
+	if Evo.unlocked(level, &"feed"):
+		_frost.style_feed(plate, Evo.accent(id))
+	if local_enemy_kill and Evo.unlocked(level, &"confirm"):
+		var effect := &"quatra" if last and Evo.unlocked(level, &"quatra") else &"confirm"
+		_frost.play(effect, Evo.accent(id))
 
 func _draw_feed_icon(icon: Control, key: String) -> void:
 	if key == "pistol":
@@ -486,6 +510,7 @@ func _build() -> void:
 	_buy_panel.hide()
 	_round_panel = _overlay(_game)
 	_round_panel.add_child(_round_board)
+	_game.add_child(_frost)
 	_build_menus()
 
 func _build_menus() -> void:
