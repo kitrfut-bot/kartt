@@ -54,6 +54,7 @@ static var _shader: Shader
 static var _world_finish: StandardMaterial3D
 var _shotgun: MeshInstance3D
 var _kind: StringName
+var _evo_level := 0
 var rig: Skeleton3D
 var hat: int
 var prop: int
@@ -79,23 +80,27 @@ func _init(team: int, weapon: StringName, slot: int) -> void:
 	hat = rig.find_bone(&"Helmet" if team == 0 else &"Cap")
 	select_prop(weapon)
 
-func select_prop(weapon: StringName) -> void:
+func select_prop(weapon: StringName, level := 0) -> void:
 	_kind = weapon
+	_evo_level = level
 	if _shotgun:
 		_shotgun.hide()
 		_shotgun.queue_free()
 		_shotgun = null
-	if Art.has_action(weapon):
+	if Art.has_action(weapon) or level > 0:
 		_shotgun = Art.body(weapon)
-		# The first-person finish compresses depth. World props must respect cover.
-		if not _world_finish:
-			_world_finish = StandardMaterial3D.new()
-			_world_finish.vertex_color_use_as_albedo = true
-			_world_finish.vertex_color_is_srgb = true
-			_world_finish.roughness = 0.52
-			_world_finish.metallic = 0.16
-		_shotgun.material_override = _world_finish
-		_shotgun.get_node("Action").material_override = _world_finish
+		if level > 0:
+			Settings.Evo.apply(_shotgun, weapon, level)
+		else:
+			# World props must respect cover.
+			if not _world_finish:
+				_world_finish = StandardMaterial3D.new()
+				_world_finish.vertex_color_use_as_albedo = true
+				_world_finish.vertex_color_is_srgb = true
+				_world_finish.roughness = 0.52
+				_world_finish.metallic = 0.16
+			_shotgun.material_override = _world_finish
+			_shotgun.get_node("Action").material_override = _world_finish
 		add_child(_shotgun)
 		_shotgun.hide()
 	prop = rig.find_bone(PROPS.get(weapon, &"Rifle"))
