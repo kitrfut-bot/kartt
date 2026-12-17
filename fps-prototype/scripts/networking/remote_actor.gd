@@ -43,7 +43,7 @@ func update(row: Dictionary, snap: bool) -> void:
 	knocked = row.down
 	model.transform = PRONE if knocked else Transform3D.IDENTITY
 	for zone in [$HitHead, $HitBody]:
-		zone.collision_layer = (8 if team == 1 else 32) if visible else 0
+		zone.collision_layer = HIT_LAYERS[team] if visible else 0
 		zone.transform = model.transform
 	if not visible:
 		return
