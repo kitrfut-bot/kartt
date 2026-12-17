@@ -73,8 +73,8 @@ func _cycle_assist() -> void:
 	_refresh_assist()
 
 func _refresh_assist() -> void:
-	_assist.disabled = get_tree().paused
-	_assist.text = PracticeRules.ASSIST[Settings.practice.aim_assist] + ("  /  Locked for match" if _assist.disabled else "   ›")
+	_assist.disabled = get_tree().paused or not Net.match_info.is_empty()
+	_assist.text = PracticeRules.ASSIST[Net.active_rules().aim_assist] + ("  /  Locked for match" if _assist.disabled else "   ›")
 
 func open(from: Control) -> void:
 	_refresh_assist()

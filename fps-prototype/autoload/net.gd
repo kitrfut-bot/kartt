@@ -51,8 +51,14 @@ func _listen(port: int) -> void:
 		push_error("Cannot start Breakline: " + error_string(err))
 		get_tree().quit(1)
 
-func create_room(nickname: String, map_index: int, size: int, bots: bool) -> void:
-	_begin({"op":"create", "name":nickname, "map":map_index, "size":size, "bots":bots})
+func active_rules() -> PracticeRules:
+	return match_info.get("rules", Settings.practice)
+
+func create_room(nickname: String, rules: PracticeRules, bots: bool) -> void:
+	_begin({"op":"create", "name":nickname, "rules":rules.to_room_dict(), "bots":bots})
+
+func apply_mods(rules: PracticeRules, bots: bool) -> void:
+	_send({"op":"mods", "rules":rules.to_room_dict(), "bots":bots})
 
 func join_room(nickname: String, code: String) -> void:
 	_begin({"op":"join", "name":nickname, "code":code.strip_edges().to_upper()})
@@ -77,6 +83,7 @@ func leave_room() -> void:
 func _begin(request: Dictionary) -> void:
 	if server_mode or _socket or not _token.is_empty():
 		return
+	request.evo = Settings.evo_levels.duplicate()
 	_pending = request
 	_deadline = Time.get_ticks_msec() + 70000
 	set_process(true)
@@ -173,8 +180,10 @@ func _receive(message: Dictionary) -> void:
 			room = message.room
 			# Godot parses JSON numbers as floats, even for integer roster IDs.
 			room.host = int(room.host)
-			room.map = int(room.map)
-			room.size = int(room.size)
+			room.rules = PracticeRules.from_room_dict(room.get("rules"))
+			if not room.rules:
+				_fail("Invalid room settings.")
+				return
 			for player in room.players:
 				player.id = int(player.id)
 				player.team = int(player.team)

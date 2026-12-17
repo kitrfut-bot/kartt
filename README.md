@@ -2,6 +2,12 @@
 
 Open **fps-prototype/project.godot** in **Godot 4.7 stable** (GL Compatibility) and press Play. The game starts in **Play with Bots**. Both **Port 08** and **Foundry 01** run locally with no network. **Custom** connects only when you create or join a room.
 
+## Winter Evo skins
+
+Open **Weapons** in the lobby, select a gun, then choose **Lv. 1–7**. Drag the model to rotate it, tap **Preview** to replay the selected effect, then **Equip** to save that level for the gun. **Remove** restores its standard finish. All levels are available immediately.
+
+Levels build on each other: ice finish, switch animation, shot burst and trails, hit effect, animated kill feed, elimination confirmation, then **Quatra** for eliminating the last standing opponent. Skins are cosmetic in both Play with Bots and Custom. In Custom, other players see your finish and animated feed. Players still buy their loadouts normally.
+
 ## Deploy the game server with a phone
 
 Use a mobile browser. Turn on **Desktop site** if the dashboard hides a setting.
@@ -13,16 +19,16 @@ Use a mobile browser. Turn on **Desktop site** if the dashboard hides a setting.
    - **Start Command:** `bash fps-prototype/server/start.sh`
    - **Health Check Path:** `/healthz`
    - Leave **PORT** to Render. No database, API key, or extra service is needed.
-4. Save and deploy. When the service is Live, visit its **HTTPS** address with **/healthz** appended. Expect **OK**. The game connects via secure WebSocket at **/breakline** with subprotocol **breakline-2**. Use matching builds on both phones; opening the socket URL as a regular page is not a test.
+4. Save and deploy. When the service is Live, visit its **HTTPS** address with **/healthz** appended. Expect **OK**. The game connects via secure WebSocket at **/breakline** with subprotocol **breakline-3**. Use matching builds on both phones; opening the socket URL as a regular page is not a test.
 5. If Render assigned a different hostname, unpack the project on the phone, change **SERVER_URL** in **fps-prototype/autoload/net.gd** to the new **wss://** base address (no path), and re-export the game for both players. The server does not need that URL to listen. Open the health page before playing if a [free service has gone idle](https://render.com/docs/free); a cold start may take about a minute.
 
 **For a normal source checkout instead:** extract this ZIP into the repository root, commit the contents including the hidden ignore file, and set Render **Root Directory** to `fps-prototype`, **Build Command** to `bash server/build.sh`, **Start Command** to `bash server/start.sh`. Do not combine the two deployment methods. See [Render Web Services](https://render.com/docs/web-services).
 
 ## Play together
 
-- Host: choose **Custom**, a map, then **Play**. Enter a callsign, select 1v1 through 4v4 and optionally fill empty slots with bots. Tap **Create Room** and share the six-character room code privately.
-- Friend: **Custom → Play**, enter a callsign and the code, then **Join Room**. The host's map applies. Choose sides, then everyone taps **Ready Up**. The host taps **Start Match**. After switching teams everyone must confirm again.
-- Buy gear each round. Ready skips the remaining buy countdown when all humans agree. First to four wins. A brief connection drop keeps a seat for 30 seconds and automatically retries while the game is running. Explicit leave releases it immediately. The online match keeps running while a player pauses.
+- Host: choose **Custom**, a map, then **Play**. Enter a callsign and pick a team size. Open **Practice Mods** to set separate Blue and Red sizes, bot fill, round rules, credits, kit, map and combat options. Tap **Apply** to keep the settings for this room. Tap **Create Room** and share the six-character room code privately.
+- Friend: **Custom → Play**, enter a callsign and the code, then **Join Room**. Use **View Mods** to check the host’s settings. Choose sides, then everyone taps **Ready Up**. The host taps **Start Match**. The host can also change **Practice Mods** in the room before starting. Changing mods or switching teams clears readiness for everyone.
+- Buy gear each round. Ready skips the remaining buy countdown when all humans agree. First to four wins by default. A brief connection drop keeps a seat for 30 seconds and automatically retries while the game is running. Explicit leave releases it immediately. The online match keeps running while a player pauses.
 - Rooms and scores are in memory on one instance. A service restart or deploy ends rooms. Room codes are for friends, not account authentication.
 
 [Controls, Android export, local server and tests](fps-prototype/README.md) · [Asset notes](CREDITS.md)
