@@ -53,7 +53,7 @@ func _ready() -> void:
 	_assist = UI.button("", _cycle_assist, false, 25)
 	_assist.name = "AimAssist"
 	UI.place(_pages[2], _assist, 526, 63, 458, 66)
-	UI.place(_pages[2], UI.label("Touch controls & Quatra", 25, UI.BODY), 526, 169, 452, 42)
+	UI.place(_pages[2], UI.label("Touch controls, kill feed & Quatra", 25, UI.BODY), 526, 169, 452, 42)
 	_edit = UI.button("EDIT HUD", _open_editor, true, 26, "pad")
 	UI.place(_pages[2], _edit, 526, 222, 458, 76)
 	add_child(_editor)
