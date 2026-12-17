@@ -9,7 +9,7 @@ signal notice(text: String)
 signal closed
 
 const Stream := preload("res://scripts/networking/match_stream.gd")
-const SERVER_URL := "wss://free-fire-l11q.onrender.com"
+const SERVER_URL := "wss://server9239.onrender.com"
 
 var server_mode := false
 var player_id := 0
