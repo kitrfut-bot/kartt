@@ -113,6 +113,8 @@ func animate(dt: float, velocity: Vector3, attack: bool, windup := 0.0) -> void:
 	if _revive > 0.5:
 		_hide_prop(torso.origin)
 	elif _shotgun:
+		if _evo_level > 0:
+			Settings.Evo.recharge(_shotgun, reload_progress)
 		if Art.has_action(_kind):
 			var cycle := Art.action_weight(_kind, _shot_age, reload_progress)
 			item.basis = item.basis.rotated(item.basis.x, cycle * (0.17 if _kind == &"m1887" else -0.09))

@@ -68,8 +68,8 @@ func update(row: Dictionary, snap: bool) -> void:
 func fire(end: Vector3) -> void:
 	var tip := avatar.fire()
 	Fx.flash(tip, Color("ffcd82"))
-	if Settings.Evo.unlocked(_level, &"spread"):
-		Fx.tracer(tip, end, Settings.Evo.accent(weapon.id), 0.022, 0.12)
+	if _level > 0:
+		Fx.frost_trail(tip, end, Settings.Evo.accent(weapon.id))
 	else:
 		Fx.tracer(tip, end)
 	SFX.play_3d(weapon.sfx, tip, -3, weapon.sfx_pitch)

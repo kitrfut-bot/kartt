@@ -14,13 +14,13 @@ const SKINS := {
 const EFFECTS := [&"finish", &"switch", &"spread", &"hit", &"feed", &"confirm", &"quatra"]
 const TITLES := ["Ice finish", "Switch effect", "Bullet spread", "Hit effect", "Kill feed", "Kill confirm", "Quatra"]
 const DETAILS := [
-	"A crystalline finish with moving light.",
+	"Ice finish, reload glow and crystal trails.",
 	"Draw your gun in a sweep of frost.",
 	"An ice burst follows each shot.",
 	"Frost shards mark confirmed hits.",
 	"Your eliminations light up the feed.",
 	"A frozen emblem confirms each kill.",
-	"Eliminate the last enemy for a winter finale.",
+	"A frozen crown for your final shot.",
 ]
 
 static func accent(id: StringName) -> Color:
@@ -33,6 +33,11 @@ static func unlocked(level: int, effect: StringName) -> bool:
 static func apply(model: MeshInstance3D, id: StringName, level: int, foreground := false) -> void:
 	if id in SKINS and level > 0:
 		Finish.apply(model, id, level, accent(id), foreground)
+
+static func recharge(model: MeshInstance3D, progress: float) -> void:
+	var material := model.material_override as ShaderMaterial
+	if material and material.shader == Finish.FROST:
+		material.set_shader_parameter("recharge", clampf(progress, 0.0, 1.0))
 
 static func clean_levels(raw: Variant) -> Dictionary:
 	var levels := {}

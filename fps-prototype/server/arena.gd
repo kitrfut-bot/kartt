@@ -211,7 +211,7 @@ func _bot_died(actor: Combatant, head: bool, killer: Combatant, key: int) -> voi
 	var credit: Dictionary = _credit.get(key, {})
 	var last := not _actors.values().any(func(other):
 		return is_instance_valid(other) and other.team == actor.team and other.is_standing())
-	effect.emit({"type":"death", "key":key, "by":by, "head":head, "last":last,
+	effect.emit({"type":"death", "key":key, "by":by, "head":head, "last":last, "point":_vec(actor.global_position),
 		"gun":credit.get("gun", &""), "evo":credit.get("evo", 0)})
 
 static func _key(actor: Combatant) -> int:

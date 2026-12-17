@@ -10,10 +10,10 @@ shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, fog_disabled;
 
 uniform sampler2D dust : filter_linear;
-varying vec2 sprite;
+varying vec4 sprite;
 
 void vertex() {
-	sprite = INSTANCE_CUSTOM.xy;
+	sprite = INSTANCE_CUSTOM;
 }
 
 void fragment() {
@@ -22,7 +22,20 @@ void fragment() {
 	float envelope = 1.0 - smoothstep(0.52, 1.0, p.x);
 	float edge = max(1.0 - radius, 0.0);
 	float core = smoothstep(0.72, 0.96, edge);
-	if (sprite.y > 0.5) {
+	if (sprite.z > 0.5) {
+		// Two braided ribbons with a travelling white core and diamond glints.
+		float u = UV.x;
+		float y = UV.y * 2.0 - 1.0;
+		float wave = sin(u * 29.0 - sprite.w * 10.0);
+		float ribbon = abs(p.y - abs(wave) * 0.47);
+		float twist = 1.0 - smoothstep(0.02, 0.12, ribbon);
+		float diamond = abs(fract(7.0 * u - sprite.w * 1.6) - 0.5) * 4.0 + abs(y - wave * 0.48);
+		float glint = 1.0 - smoothstep(0.0, 0.32, diamond);
+		float streak = 1.0 - smoothstep(0.015, 0.16, p.y);
+		ALBEDO = mix(COLOR.rgb, vec3(0.94, 1.0, 1.0), max(glint, streak * 0.85));
+		ALPHA = COLOR.a * smoothstep(0.0, 0.09, u) * (1.0 - smoothstep(0.85, 1.0, u))
+			* min(1.0, streak + twist * 0.76 + glint + 0.26 * edge);
+	} else if (sprite.y > 0.5) {
 		ALBEDO = COLOR.rgb;
 		ALPHA = texture(dust, UV).r * COLOR.a;
 	} else {
@@ -32,7 +45,7 @@ void fragment() {
 }
 """
 
-enum Kind { TRAIL, SPARK, FLASH, DUST }
+enum Kind { TRAIL, SPARK, FLASH, DUST, FROST }
 
 class Streak:
 	var kind: Kind
@@ -106,6 +119,10 @@ func tracer(from: Vector3, to: Vector3, color := Color(1.0, 0.85, 0.5), width :=
 	if from.distance_squared_to(to) > 0.36:
 		_emit(Kind.TRAIL, from, to - from, Color(color, 0.64), width * 2.4, life)
 
+func frost_trail(start: Vector3, end: Vector3, tint: Color) -> void:
+	if start.distance_squared_to(end) > 0.36:
+		_emit(Kind.FROST, start, end - start, tint, 0.14, 0.22)
+
 func flash(pos: Vector3, color: Color) -> void:
 	_emit(Kind.FLASH, pos, Vector3.ZERO, color, 0.29, 0.063)
 
@@ -145,6 +162,10 @@ func _process(delta: float) -> void:
 				line *= 0.039 * fade
 				s.pos += s.direction * delta
 				s.direction.y -= 9.8 * delta
+			elif s.kind == Kind.FROST:
+				var travelled := 1.0 - fade * fade
+				pos += line * travelled
+				line *= minf(1.0 - travelled, 0.64)
 			else:
 				line *= 0.24 * fade
 				pos += s.direction * (1.0 - fade)
@@ -155,7 +176,8 @@ func _process(delta: float) -> void:
 			basis = Basis(line, across * s.width, line.cross(across).normalized())
 		_light.set_instance_transform(i, Transform3D(basis, pos))
 		_light.set_instance_color(i, Color(s.tint, fade * s.tint.a))
-		_light.set_instance_custom_data(i, Color(float(s.kind == Kind.FLASH), float(s.kind == Kind.DUST), 0))
+		_light.set_instance_custom_data(i, Color(float(s.kind == Kind.FLASH), float(s.kind == Kind.DUST),
+			float(s.kind == Kind.FROST), 1.0 - fade))
 		s.age += delta
 		i += 1
 	_light.visible_instance_count = _active

@@ -4,11 +4,12 @@ signal closed
 
 const UI := preload("res://scripts/game_ui.gd")
 const Layout := preload("res://scripts/touch_layout.gd")
-const HINT := "Drag a button to move it. Select one to adjust its size."
+const HINT := "Drag Quatra or a button to move it. Select it to adjust its size."
 const NAMES := {&"view_toggle": "CAMERA", &"shoulder": "SHOULDER", &"swap": "SWAP"}
 const NO_DRAG := -2
 const MOUSE := -1
 
+var _announcement := preload("res://scripts/frost_effects.gd").new()
 var _edits := {}
 var _icons := {}
 var _selected := &"fire"
@@ -26,6 +27,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_STOP
 	focus_behavior_recursive = FOCUS_BEHAVIOR_ENABLED
+	add_child(_announcement)
 	for key in Layout.DEFAULTS:
 		_icons[key] = UI.icon(key)
 	UI.place(self, UI.label("HUD EDITOR", 44, UI.DISPLAY), -560, 4, 320, 70, 0.5)
@@ -95,12 +97,20 @@ func _select(key: StringName) -> void:
 
 func _resize_button(value: float) -> void:
 	_percent.text = "%d%%" % value
-	_place_button(Layout.buttons(size, _edits)[_selected][0], value / 100.0)
+	var centre: Vector2
+	if _selected == Layout.QUATRA:
+		centre = Layout.quatra_rect(size, _edits).get_center()
+	else:
+		centre = Layout.buttons(size, _edits)[_selected][0]
+	_place_item(centre, value / 100.0)
 
-func _place_button(centre: Vector2, factor: float) -> void:
-	var radius: float = Layout.DEFAULTS[_selected].z * factor * size.y / 720.0
-	var fraction := Layout.clamp_centre(centre, size, radius) / size
-	_edits[_selected] = Vector3(fraction.x, fraction.y, factor)
+func _place_item(centre: Vector2, factor: float) -> void:
+	if _selected == Layout.QUATRA:
+		centre = Layout.quatra_bounds(size, centre, factor).get_center()
+	else:
+		var radius: float = Layout.DEFAULTS[_selected].z * factor * size.y / 720.0
+		centre = Layout.clamp_centre(centre, size, radius)
+	_edits[_selected] = Vector3(centre.x / size.x, centre.y / size.y, factor)
 	queue_redraw()
 
 # Leave all four edges accessible by fitting the whole play area between the toolbars.
@@ -127,12 +137,16 @@ func _gui_input(event: InputEvent) -> void:
 		elif _pointer == NO_DRAG and rect.has_point(event.position):
 			var buttons := Layout.buttons(size, _edits)
 			var key := Layout.button_at(pos, buttons)
+			var badge := Layout.quatra_rect(size, _edits)
+			if key == &"" and badge.has_point(pos):
+				key = Layout.QUATRA
 			if key != &"":
 				_pointer = pointer
-				_offset = buttons[key][0] - pos
+				var centre: Vector2 = badge.get_center() if key == Layout.QUATRA else buttons[key][0]
+				_offset = centre - pos
 				_select(key)
 	elif _pointer == pointer:
-		_place_button(pos + _offset, _slider.value / 100.0)
+		_place_item(pos + _offset, _slider.value / 100.0)
 	accept_event()
 
 func _draw() -> void:
@@ -152,6 +166,11 @@ func _draw() -> void:
 	draw_circle(stick, 39 * u, Color(UI.MUTED, 0.24))
 	draw_string(UI.BOLD, stick + Vector2(-140, 136) * u, "FLOATING STICK", HORIZONTAL_ALIGNMENT_CENTER,
 			280 * u, roundi(24 * u), muted)
+	var badge := Layout.quatra_rect(size, _edits)
+	_announcement.preview_quatra(Rect2(rect.position + badge.position * rect.size / size, badge.size * rect.size / size))
+	if _selected == Layout.QUATRA:
+		draw_rect(badge, Color(UI.GOLD, 0.09))
+		draw_rect(badge, UI.GOLD, false, 2.0)
 	var buttons := Layout.buttons(size, _edits)
 	for key: StringName in buttons:
 		var centre: Vector2 = buttons[key][0]

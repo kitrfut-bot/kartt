@@ -82,9 +82,10 @@ func bind(player: Player) -> void:
 	var w := player.weapons
 	w.ammo_changed.connect(_on_ammo_changed)
 	w.weapon_switched.connect(_on_weapon)
+	w.frost_traced.connect(_on_frost_trail)
 	w.shot_fired.connect(func(_origin, _noise): _local_fx(&"spread"))
 	w.reload_started.connect(_on_reload_started)
-	w.reload_finished.connect(func() -> void: _reload_bar.visible = false)
+	w.reload_finished.connect(_on_reload_finished)
 	w.hit_confirmed.connect(_reticle.show_hit)
 	w.spread_changed.connect(_on_spread_changed)
 	_on_health_changed(player.health, player.max_health)
@@ -182,6 +183,11 @@ func _on_weapon(_index: int, label: String) -> void:
 		_local_fx(&"switch")
 	_weapon_label.text = label
 
+func _on_frost_trail(start: Vector3, end: Vector3, tint: Color) -> void:
+	var camera := _player.camera
+	if not camera.is_position_behind(start) and not camera.is_position_behind(end):
+		_frost.trail(camera.unproject_position(start), camera.unproject_position(end), tint)
+
 func _local_fx(effect: StringName) -> void:
 	var id := _player.weapons.current().id
 	if Evo.unlocked(Settings.evo_level(id), effect):
@@ -224,11 +230,17 @@ func add_elimination(killer: String, victim: String, weapon: String, head: bool,
 		_frost.style_feed(plate, Evo.accent(id))
 		if last:
 			_finisher_time = 0.94
-	if local_enemy_kill and Evo.unlocked(level, &"confirm"):
-		var effect := &"quatra" if last and Evo.unlocked(level, &"quatra") else &"confirm"
-		_frost.play(effect, Evo.accent(id))
+	if local_enemy_kill and level > 0:
+		var tint := Evo.accent(id)
 		if last:
-			_finisher_time = FrostEffects.LIFE[effect] * 0.78
+			_frost.stop(&"confirm")
+			_frost.play(&"final", tint)
+			var crown := Evo.unlocked(level, &"quatra")
+			if crown:
+				_frost.play(&"quatra", tint)
+			_finisher_time = FrostEffects.LIFE[&"quatra" if crown else &"final"] * 0.78
+		elif Evo.unlocked(level, &"confirm"):
+			_frost.play(&"confirm", tint)
 
 func _draw_feed_icon(icon: Control, key: String) -> void:
 	if key == "pistol":
@@ -368,7 +380,16 @@ func _on_ammo_changed(mag: int, reserve: int, _weapon_name: String) -> void:
 	_ammo_label.text = "%d / %s" % [mag, "∞" if reserve < 0 else str(reserve)]
 	_ammo_label.add_theme_color_override("font_color", Color(1, 0.35, 0.3) if mag == 0 else Color.WHITE)
 
+func _on_reload_finished() -> void:
+	_reload_bar.hide()
+	_frost.stop(&"reload")
+
 func _on_reload_started(duration: float) -> void:
+	var id := _player.weapons.current().id
+	if Settings.evo_level(id) > 0:
+		_reload_bar.hide()
+		_frost.play(&"reload", Evo.accent(id), "", duration)
+		return
 	_reload_bar.visible = true
 	_reload_bar.value = 0.0
 	if _reload_tween:

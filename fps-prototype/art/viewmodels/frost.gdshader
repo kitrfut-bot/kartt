@@ -4,6 +4,7 @@ render_mode unshaded, fog_disabled;
 uniform vec4 accent = vec4(0.38, 0.92, 1.0, 1.0);
 uniform int level = 1;
 uniform bool foreground = false;
+uniform float recharge = 0.0;
 uniform vec3 crest;
 varying vec3 local;
 varying float broadside;
@@ -137,6 +138,11 @@ void fragment() {
 	float ray = max(offset.x, offset.y) + 5.0 * min(offset.x, offset.y);
 	float twinkle = smoothstep(0.84, 1.0, sin(TIME * 3.0 + star * 52.0));
 	result += (1.0 - smoothstep(0.0, 0.42, ray)) * twinkle * (foreground ? 0.42 : 0.32 + evo);
+	if (recharge > 0.0) {
+		float wave = abs(-local.z + local.y * 0.6 - mix(-12.0, 117.0, recharge));
+		float band = 1.0 - smoothstep(1.2, 14.0, wave);
+		result += sin(recharge * 3.14159) * (accent.rgb * (0.28 + band) + ivory * pow(band, 5.0));
+	}
 	if (foreground) {
 		result *= 0.83;
 	}

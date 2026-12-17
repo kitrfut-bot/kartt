@@ -1,9 +1,13 @@
 extends RefCounted
-## Defaults are edge offsets in 720p units. Only edited buttons store a fractional centre and scale.
+## Defaults are edge offsets in 720p units. Store edited centres as screen fractions and sizes as scale factors.
 
 const PATH := "user://touch_layout.cfg"
 const MIN_SCALE := 0.70
 const MAX_SCALE := 1.50
+# Announcements are editable but must never consume a gameplay tap.
+const QUATRA := &"quatra"
+const QUATRA_SIZE := Vector2(400, 164)
+const QUATRA_DEFAULT := Vector3(0.5, 0.27, 1.0)
 const DEFAULTS := {
 	&"fire": Vector3(-150, -160, 72),
 	&"jump": Vector3(-120, -330, 42),
@@ -31,7 +35,7 @@ static func read_file(path: String) -> Dictionary:
 	var cfg := ConfigFile.new()
 	var result := {}
 	if cfg.load(path) == OK:
-		for key: StringName in DEFAULTS:
+		for key: StringName in DEFAULTS.keys() + [QUATRA]:
 			var value = cfg.get_value("buttons", key, false)
 			if value is Vector3 and value.is_finite():
 				result[key] = value.clamp(Vector3(0, 0, MIN_SCALE), Vector3(1, 1, MAX_SCALE))
@@ -61,6 +65,15 @@ static func apply(edits: Dictionary) -> Error:
 static func clamp_centre(centre: Vector2, size: Vector2, radius: float) -> Vector2:
 	var margin := Vector2.ONE * (radius + 6.0 * size.y / 720.0)
 	return centre.clamp(margin, size - margin)
+
+static func quatra_rect(size: Vector2, edits: Dictionary) -> Rect2:
+	var edit: Vector3 = edits.get(QUATRA, QUATRA_DEFAULT)
+	return quatra_bounds(size, size * Vector2(edit.x, edit.y), edit.z)
+
+static func quatra_bounds(size: Vector2, centre: Vector2, factor: float) -> Rect2:
+	var extent := QUATRA_SIZE * factor * minf(size.y / 720.0, size.x / 1280.0)
+	var margin := extent * 0.5 + Vector2.ONE * 6.0
+	return Rect2(centre.clamp(margin, size - margin) - extent * 0.5, extent)
 
 static func buttons(size: Vector2, edits: Dictionary) -> Dictionary:
 	var u := size.y / 720.0
