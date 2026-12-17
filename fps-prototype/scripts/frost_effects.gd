@@ -132,7 +132,7 @@ func _draw() -> void:
 				if compact:
 					_quatra(p, Rect2((size - Layout.QUATRA_SIZE) * 0.5, Layout.QUATRA_SIZE))
 				else:
-					_quatra(p, Layout.quatra_rect(size, Layout.current()))
+					_quatra(p, Layout.announcement_rect(Layout.QUATRA, size, Layout.current()))
 			&"confirm":
 				var pop := smoothstep(0, 0.07, p.time) - smoothstep(0.07, 0.15, p.time)
 				draw_set_transform(size * Vector2(0.5, 0.73), 0, Vector2.ONE * unit * (1.0 + pop * 0.065))

@@ -4,8 +4,8 @@ signal closed
 
 const UI := preload("res://scripts/game_ui.gd")
 const Layout := preload("res://scripts/touch_layout.gd")
-const HINT := "Drag Quatra or a button to move it. Select it to adjust its size."
-const NAMES := {&"view_toggle": "CAMERA", &"shoulder": "SHOULDER", &"swap": "SWAP"}
+const HINT := "Drag the kill feed, Quatra or a button. Use Size to resize it."
+const NAMES := {Layout.FEED: "KILL FEED", &"view_toggle": "CAMERA", &"shoulder": "SHOULDER", &"swap": "SWAP"}
 const NO_DRAG := -2
 const MOUSE := -1
 
@@ -85,6 +85,7 @@ func _apply() -> void:
 		_hint.text = "Could not save layout. Free some storage and try again."
 		return
 	get_tree().call_group(&"touch_layout_views", "queue_redraw")
+	get_tree().call_group(&"kill_feed_views", "_layout_feed")
 	close()
 
 func _select(key: StringName) -> void:
@@ -98,15 +99,15 @@ func _select(key: StringName) -> void:
 func _resize_button(value: float) -> void:
 	_percent.text = "%d%%" % value
 	var centre: Vector2
-	if _selected == Layout.QUATRA:
-		centre = Layout.quatra_rect(size, _edits).get_center()
+	if _selected in [Layout.QUATRA, Layout.FEED]:
+		centre = Layout.announcement_rect(_selected, size, _edits).get_center()
 	else:
 		centre = Layout.buttons(size, _edits)[_selected][0]
 	_place_item(centre, value / 100.0)
 
 func _place_item(centre: Vector2, factor: float) -> void:
-	if _selected == Layout.QUATRA:
-		centre = Layout.quatra_bounds(size, centre, factor).get_center()
+	if _selected in [Layout.QUATRA, Layout.FEED]:
+		centre = Layout.announcement_bounds(_selected, size, centre, factor).get_center()
 	else:
 		var radius: float = Layout.DEFAULTS[_selected].z * factor * size.y / 720.0
 		centre = Layout.clamp_centre(centre, size, radius)
@@ -137,17 +138,35 @@ func _gui_input(event: InputEvent) -> void:
 		elif _pointer == NO_DRAG and rect.has_point(event.position):
 			var buttons := Layout.buttons(size, _edits)
 			var key := Layout.button_at(pos, buttons)
-			var badge := Layout.quatra_rect(size, _edits)
-			if key == &"" and badge.has_point(pos):
-				key = Layout.QUATRA
+			var centre: Vector2
+			if key != &"":
+				centre = buttons[key][0]
+			else:
+				for item in [Layout.FEED, Layout.QUATRA]:
+					var area := Layout.announcement_rect(item, size, _edits)
+					if area.has_point(pos):
+						key = item
+						centre = area.get_center()
+						break
 			if key != &"":
 				_pointer = pointer
-				var centre: Vector2 = badge.get_center() if key == Layout.QUATRA else buttons[key][0]
 				_offset = centre - pos
 				_select(key)
 	elif _pointer == pointer:
 		_place_item(pos + _offset, _slider.value / 100.0)
 	accept_event()
+
+func _draw_feed(area: Rect2) -> void:
+	var u := area.size.x / Layout.FEED_SIZE.x
+	var selected := _selected == Layout.FEED
+	draw_rect(area, Color("594323") if selected else UI.INK)
+	draw_rect(area, UI.GOLD if selected else UI.LINE, false, 2.0 * u)
+	var baseline := area.position + Vector2(16, 35) * u
+	draw_string(UI.BOLD, baseline, "KILL FEED", HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(23 * u), UI.GOLD)
+	var divider := area.position + Vector2(132, 10) * u
+	draw_line(divider, divider + Vector2.DOWN * 32 * u, UI.LINE, 2 * u)
+	draw_string(UI.BOLD, baseline + Vector2.RIGHT * 139 * u, "P1 killed B2",
+		HORIZONTAL_ALIGNMENT_CENTER, 168 * u, roundi(27 * u), UI.PAPER)
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), UI.INK)
@@ -166,7 +185,8 @@ func _draw() -> void:
 	draw_circle(stick, 39 * u, Color(UI.MUTED, 0.24))
 	draw_string(UI.BOLD, stick + Vector2(-140, 136) * u, "FLOATING STICK", HORIZONTAL_ALIGNMENT_CENTER,
 			280 * u, roundi(24 * u), muted)
-	var badge := Layout.quatra_rect(size, _edits)
+	_draw_feed(Layout.announcement_rect(Layout.FEED, size, _edits))
+	var badge := Layout.announcement_rect(Layout.QUATRA, size, _edits)
 	_announcement.preview_quatra(Rect2(rect.position + badge.position * rect.size / size, badge.size * rect.size / size))
 	if _selected == Layout.QUATRA:
 		draw_rect(badge, Color(UI.GOLD, 0.09))
