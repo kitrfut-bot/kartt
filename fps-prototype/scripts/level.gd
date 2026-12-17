@@ -55,7 +55,7 @@ var map_id := -1
 var simulation_only := false
 
 func _ready() -> void:
-	var foundry := (Settings.practice.map_id if map_id < 0 else map_id) == 1
+	var foundry := (Net.active_rules().map_id if map_id < 0 else map_id) == 1
 	if foundry:
 		blue_spawns = Foundry.spawns(1.0)
 		red_spawns = Foundry.spawns(-1.0)

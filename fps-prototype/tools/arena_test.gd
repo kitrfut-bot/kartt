@@ -11,11 +11,49 @@ func frames(n: int) -> void:
 	for i in n:
 		await get_tree().physics_frame
 
+func _test_room_mods() -> void:
+	var setup := PracticeRules.new()
+	setup.blue_size = 1
+	setup.red_size = 3
+	setup.grenades = -1
+	setup.headshot_only = true
+	setup.knock_revive = false
+	var data := setup.to_room_dict()
+	var decoded := PracticeRules.from_room_dict(JSON.parse_string(JSON.stringify(data)))
+	check(decoded != null and decoded.to_room_dict() == data, "room mods survive JSON transport")
+	data.round_time = 45.5
+	check(PracticeRules.from_room_dict(data) == null, "fractional times rejected")
+	data.round_time = 301
+	check(PracticeRules.from_room_dict(data) == null, "out-of-range times rejected")
+	data.round_time = 45
+	data.friendly_fire = 1
+	check(PracticeRules.from_room_dict(data) == null, "only boolean toggles accepted")
+
+	var room := preload("res://scripts/rooms/room.gd").new("TEST", 1, setup, false)
+	for id in range(1, 5):
+		check(room.join(id, "Test").is_empty(), "can join uneven team lobby: %d" % id)
+		room.players[id].ready = true
+	check(room.players[3].team == 1 and room.players[4].team == 1 and not room.join(5, "Extra").is_empty(),
+		"seats respect each team's size")
+	var changed := setup.locked_copy()
+	changed.red_size = 2
+	check(not room.update_rules(1, changed, true).is_empty() and room.start_error(1).is_empty(),
+		"host cannot remove occupied slots")
+	changed.red_size = 4
+	check(not room.update_rules(2, changed, true).is_empty() and not room.bots, "only the host can change mods")
+	check(room.update_rules(1, changed, true).is_empty() and room.bots and not room.start_error(1).is_empty(),
+		"host can add slots and enable bots; players must ready up again")
+
 func _ready() -> void:
+	_test_room_mods()
 	var arena := preload("res://server/arena.gd").new()
 	add_child(arena)
-	arena.setup({"map":1, "size":2, "bots":true, "players":[
-		{"name":"Alpha", "id":9, "team":0}, {"name":"Echo", "id":12, "team":1}, {"name":"Iris", "id":13, "team":1}]})
+	var rules := PracticeRules.new()
+	rules.map_id = 1
+	rules.blue_size = 2
+	rules.red_size = 2
+	arena.setup(rules, true, [
+		{"name":"Alpha", "id":9, "team":0}, {"name":"Echo", "id":12, "team":1}, {"name":"Iris", "id":13, "team":1}])
 	await frames(4)
 	var a: Player = arena._actors[0]
 	var b: Player = arena._actors[4]

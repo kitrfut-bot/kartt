@@ -1,6 +1,7 @@
 extends Control
 
 signal closed
+signal mods_applied(rules: PracticeRules, fill: bool)
 
 const UI := preload("res://scripts/game_ui.gd")
 const MAPS := [preload("res://art/lobby/port.webp"), preload("res://art/lobby/foundry.webp")]
@@ -17,6 +18,15 @@ var _teams: Dictionary[StringName, Array] = {}
 var _draft: PracticeRules
 var _return_to: Control
 
+var _custom: bool
+var _read_only: bool
+var _fill: bool
+var _bots: Button
+
+func _init(custom := false, read_only := false) -> void:
+	_custom = custom
+	_read_only = read_only
+
 func _ready() -> void:
 	name = "PracticeSetup"
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -24,11 +34,11 @@ func _ready() -> void:
 	_panel = UI.panel(UI.PANEL, UI.LINE)
 	UI.place(self, _panel, -540, -285, 1080, 570, 0.5, 0.5)
 	UI.place(_panel, UI.button("", close, false, 29, "back"), 34, 26, 64, 60)
-	UI.place(_panel, UI.label("PRACTICE SETUP", 49, UI.DISPLAY), 119, 18, 500, 74)
+	UI.place(_panel, UI.label("PRACTICE MODS" if _custom else "PRACTICE SETUP", 49, UI.DISPLAY), 119, 18, 500, 74)
 	UI.place(_panel, UI.panel(UI.LINE), 34, 108, 1012, 1)
 	_add_page("MATCH")
-	_team(&"blue_size", "Your squad", "Including you", 138)
-	_team(&"red_size", "Rival squad", "Bots only", 246)
+	_team(&"blue_size", "Blue team" if _custom else "Your squad", "Slots" if _custom else "Including you", 138)
+	_team(&"red_size", "Red team" if _custom else "Rival squad", "Slots" if _custom else "Bots only", 246)
 	_stepper(&"rounds_to_win", "First to", "1–13 round wins", 34, 354, 1)
 	_stepper(&"buy_time", "Buy time", "5–60 seconds", 574, 138, 5)
 	_stepper(&"round_time", "Round time", "30–300 seconds", 574, 246, 15)
@@ -49,9 +59,15 @@ func _ready() -> void:
 	_choice(&"camera_mode", "Camera", "V to switch views", 574, 354, ["Both", "FPP", "TPP"])
 	_show_page(0)
 	UI.place(_panel, UI.panel(UI.LINE), 34, 455, 1012, 1)
-	UI.place(_panel, UI.button("DEFAULTS", _refresh.bind(PracticeRules.new())), 34, 478, 180, 66)
-	UI.place(_panel, UI.label("Changes last for this session.", 21, UI.BODY, UI.MUTED), 237, 478, 495, 66)
-	_apply = UI.button("APPLY", _save, true, 29, "check")
+	if not _read_only:
+		UI.place(_panel, UI.button("DEFAULTS", _defaults), 34, 478, 180, 66)
+	if _custom:
+		_bots = UI.button("", _toggle_fill, false, 22)
+		_bots.disabled = _read_only
+		UI.place(_panel, _bots, 237, 478, 361, 66)
+	else:
+		UI.place(_panel, UI.label("Changes last for this session.", 21, UI.BODY, UI.MUTED), 237, 478, 495, 66)
+	_apply = UI.button("DONE" if _read_only else "APPLY", _save, true, 29, "check")
 	UI.place(_panel, _apply, 826, 478, 220, 66)
 	hide()
 
@@ -143,18 +159,48 @@ func _refresh(rules: PracticeRules) -> void:
 	for key in _fields:
 		_fields[key].text = str(_draft.get(key))
 
-func open(from: Control) -> void:
+func _defaults() -> void:
+	var rules := PracticeRules.new()
+	if _custom:
+		rules.blue_size = 2
+		rules.red_size = 2
+		_set_fill(false)
+	_refresh(rules)
+
+func _toggle_fill() -> void:
+	_set_fill(not _fill)
+
+func _set_fill(fill: bool) -> void:
+	_fill = fill
+	_bots.text = "FILL EMPTY SLOTS   /   " + ("ON" if fill else "OFF")
+
+func open(from: Control, rules: PracticeRules = null, fill := false) -> void:
 	_return_to = from
 	from.hide()
 	_show_page(0)
-	_refresh(Settings.practice)
+	_refresh(rules if _custom else Settings.practice)
+	if _custom:
+		_set_fill(fill)
+	if _read_only:
+		for page in _pages:
+			for control in page.get_children():
+				if control is Button:
+					control.disabled = true
+					control.add_theme_stylebox_override("disabled", control.get_theme_stylebox("normal"))
+					control.add_theme_color_override("font_disabled_color", control.get_theme_color("font_color"))
+				elif control is LineEdit:
+					control.editable = false
 	show()
 	_apply.grab_focus()
 
 func _save() -> void:
-	for key in _fields:
-		_commit(key)
-	Settings.practice = _draft.locked_copy()
+	if not _read_only:
+		for key in _fields:
+			_commit(key)
+		if _custom:
+			mods_applied.emit(_draft.locked_copy(), _fill)
+		else:
+			Settings.practice = _draft.locked_copy()
 	close()
 
 func close() -> void:
