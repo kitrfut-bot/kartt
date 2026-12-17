@@ -2,7 +2,7 @@
 
 **DEV BY MIZAN**
 
-<sub>Special thanks to Apple, Ankan, Aman, Raihan, Tanbir, Fahim, Imtiaz, Imran.</sub>
+<sub>Special thanks to my supporters for playing my games: Apple, Ankan, Aman, Raihan, Tanbir, Fahim, Imtiaz, Imran and Annu.</sub>
 
 Open **fps-prototype/project.godot** in **Godot 4.7 stable** (GL Compatibility) and press Play. The game starts in **Play with Bots**. Both **Port 08** and **Foundry 01** run locally with no network. **Custom** connects only when you create or join a room.
 

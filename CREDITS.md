@@ -2,7 +2,7 @@
 
 **DEV BY MIZAN**
 
-<sub>Special thanks to Apple, Ankan, Aman, Raihan, Tanbir, Fahim, Imtiaz, Imran.</sub>
+<sub>Special thanks to my supporters for playing my games: Apple, Ankan, Aman, Raihan, Tanbir, Fahim, Imtiaz, Imran and Annu.</sub>
 
 This is an upgrade of the supplied Breakline game, not a redistribution of the reference game's content. The supplied networking example informed the WebSocket room and Render service architecture. Its maps, models, branding and gameplay assets are not included.
 

@@ -7,7 +7,6 @@ const WORDMARK := preload("res://art/lobby/wordmark.png")
 const GOLD := Color("ffb329")
 const INK := Color("0a121e")
 const FROST := Color("aeccdc")
-const THANKS := "APPLE, ANKAN, AMAN, RAIHAN, TANBIR, FAHIM, IMTIAZ, IMRAN."
 const WIDTH := 500
 const TILE := 243
 const CHECK := preload("res://art/icons/check.svg")
@@ -103,18 +102,6 @@ func _draw_dashboard() -> void:
 func _build_menu() -> void:
 	var d := _dashboard
 	UI.place(d, UI.label("DEV BY MIZAN", 24, UI.BOLD, GOLD), 34, -41, 240, 38)
-	var footer := UI.panel(Color("060e19dd"))
-	footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UI.place(_menu, footer, 0, -42, 0, 42, 0.0, 1.0)
-	footer.anchor_right = 1.0
-	var credits := HBoxContainer.new()
-	credits.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	credits.alignment = BoxContainer.ALIGNMENT_CENTER
-	credits.add_theme_constant_override("separation", 14)
-	footer.add_child(credits)
-	credits.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	credits.add_child(UI.label("SPECIAL THANKS TO", 18, UI.BOLD, GOLD))
-	credits.add_child(UI.label(THANKS, 18, UI.BOLD, Color("d0deeb")))
 	UI.place(d, UI.label("MODE", 23, UI.BOLD, FROST), 0, 106, 75, 40)
 	for i in 2:
 		var title := "PLAY WITH BOTS" if i == 0 else "CUSTOM"

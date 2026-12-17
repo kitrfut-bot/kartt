@@ -12,11 +12,10 @@ config_version=5
 
 config/name="Breakline"
 config/description="Play solo with bots or invite friends to a custom squad match."
-run/main_scene="res://scenes/lobby.tscn"
+run/main_scene="res://scenes/intro.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
-boot_splash/bg_color=Color(0.043, 0.098, 0.149, 1)
-boot_splash/stretch_mode=0
-boot_splash/image="res://art/lobby/wordmark.png"
+boot_splash/bg_color=Color(0.02, 0.043, 0.078, 1)
+boot_splash/show_image=false
 config/icon="res://icon.svg"
 
 [autoload]
