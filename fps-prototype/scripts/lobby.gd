@@ -7,6 +7,7 @@ const WORDMARK := preload("res://art/lobby/wordmark.png")
 const GOLD := Color("ffb329")
 const INK := Color("0a121e")
 const FROST := Color("aeccdc")
+const THANKS := "APPLE, ANKAN, AMAN, RAIHAN, TANBIR, FAHIM, IMTIAZ, IMRAN."
 const WIDTH := 500
 const TILE := 243
 const CHECK := preload("res://art/icons/check.svg")
@@ -26,6 +27,7 @@ var _play: Button
 var _sound: Button
 var _online := false
 var _room: Control
+var _weapons: Control
 var _wash := GradientTexture2D.new()
 var _shade := GradientTexture2D.new()
 
@@ -90,6 +92,9 @@ func _draw() -> void:
 	draw_texture_rect(_shade, Rect2(0, size.y * 0.72, size.x, size.y * 0.28), false)
 
 func _draw_dashboard() -> void:
+	for i in 3:
+		var x := 4 + 8 * i
+		_dashboard.draw_line(Vector2(x, -13), Vector2(x + 5, -30), GOLD, 4, true)
 	_dashboard.draw_texture_rect(WORDMARK, Rect2(0, 0, WIDTH, 88), false)
 	for y in [126, 270]:
 		_dashboard.draw_line(Vector2(75, y), Vector2(WIDTH, y), Color("bddcf047"), 1)
@@ -97,6 +102,19 @@ func _draw_dashboard() -> void:
 
 func _build_menu() -> void:
 	var d := _dashboard
+	UI.place(d, UI.label("DEV BY MIZAN", 24, UI.BOLD, GOLD), 34, -41, 240, 38)
+	var footer := UI.panel(Color("060e19dd"))
+	footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UI.place(_menu, footer, 0, -42, 0, 42, 0.0, 1.0)
+	footer.anchor_right = 1.0
+	var credits := HBoxContainer.new()
+	credits.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	credits.alignment = BoxContainer.ALIGNMENT_CENTER
+	credits.add_theme_constant_override("separation", 14)
+	footer.add_child(credits)
+	credits.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	credits.add_child(UI.label("SPECIAL THANKS TO", 18, UI.BOLD, GOLD))
+	credits.add_child(UI.label(THANKS, 18, UI.BOLD, Color("d0deeb")))
 	UI.place(d, UI.label("MODE", 23, UI.BOLD, FROST), 0, 106, 75, 40)
 	for i in 2:
 		var title := "PLAY WITH BOTS" if i == 0 else "CUSTOM"
@@ -129,6 +147,9 @@ func _build_menu() -> void:
 	_play.add_theme_stylebox_override("pressed", UI.box(Color("e6981c")))
 	_play.draw.connect(_draw_play)
 	UI.place(d, _play, 0, 522, WIDTH, 86)
+	var weapons := UI.button("WEAPONS", _open_weapons, false, 24, "swap")
+	_glass(weapons)
+	UI.place(_menu, weapons, -380, 30, 188, 62, 1.0)
 	_sound = UI.button("", _mute, false, 29, "speaker")
 	_sound.tooltip_text = "Toggle sound"
 	_update_sound_icon()
@@ -207,6 +228,12 @@ func _mute() -> void:
 func _update_sound_icon() -> void:
 	_sound.icon = UI.icon("muted" if Settings.muted else "speaker")
 
+func _open_weapons() -> void:
+	_weapons = load("res://scripts/weapons.gd").new()
+	_menu.hide()
+	add_child(_weapons)
+	_weapons.tree_exited.connect(_return_from_room)
+
 func _start() -> void:
 	if _online:
 		_room = load("res://scripts/rooms/room_menu.gd").new()
@@ -226,7 +253,9 @@ func _return_from_room() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and _menu and not is_instance_valid(_room):
-		if _options.visible:
+		if is_instance_valid(_weapons):
+			_weapons.queue_free()
+		elif _options.visible:
 			_options.close()
 		elif _setup.visible:
 			_setup.close()
@@ -234,5 +263,8 @@ func _notification(what: int) -> void:
 			get_tree().quit()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _setup.visible and (event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel")):
-		_setup.close()
+	if event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel"):
+		if is_instance_valid(_weapons):
+			_weapons.queue_free()
+		elif _setup.visible:
+			_setup.close()
