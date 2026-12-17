@@ -19,8 +19,8 @@ const MAX_PUNCH := deg_to_rad(9.0)
 @export var invert_y := false
 
 @export_group("Movement")
-@export var walk_speed := 5.5
-@export var sprint_speed := 8.6
+@export var walk_speed := 4.4
+@export var sprint_speed := 6.8
 @export var ads_speed_mult := 0.6
 @export var ground_accel := 55.0
 @export var air_accel := 14.0

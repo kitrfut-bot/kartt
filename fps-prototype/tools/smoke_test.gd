@@ -357,7 +357,8 @@ func part_touch() -> void:
 	touch_event(0, stick, true)
 	touch_drag(0, stick + Vector2(0, -100), Vector2(0, -100))
 	await frames(45)
-	check(z0b - player.global_position.z > 5.0 and player.sprinting, "stick pushed to the rim moves forward and sprints (%.1f m)" % (z0b - player.global_position.z))
+	var sprint_distance := z0b - player.global_position.z
+	check(player.sprinting and absf(sprint_distance - 4.7) < 0.2, "full stick sprints %.2f m from rest in 0.75 s" % sprint_distance)
 	touch_event(0, stick + Vector2(0, -100), false)
 	await frames(40)
 	check(Vector2(player.velocity.x, player.velocity.z).length() < 0.5 and not player.sprinting, "letting go stops the player")
@@ -393,8 +394,10 @@ func part_touch() -> void:
 	for i in 8:
 		touch_drag(1, look_pos + Vector2(20.0 * (i + 1), 0.0), Vector2(20.0, 0.0))
 		await frames(2)
-	await frames(10)
-	check(z1 - player.global_position.z > 1.5, "multi-touch: stick still moves the player")
+	await frames(16)
+	var firing_speed := Vector2(player.velocity.x, player.velocity.z).length()
+	check(z1 - player.global_position.z > 1.5 and absf(firing_speed - player.walk_speed) < 0.1,
+			"multi-touch: turning and firing keeps the player at walking speed (%.2f m/s)" % firing_speed)
 	check(yaw1 - player.camera_rig.global_rotation.y > 0.3, "multi-touch: look finger still turns the camera")
 	check(m2 - weapons.mag() >= 2, "multi-touch: fire finger still shoots (%d rounds)" % (m2 - weapons.mag()))
 	touch_event(2, layout[&"fire"][0], false)
