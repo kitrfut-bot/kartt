@@ -1,0 +1,150 @@
+extends SceneTree
+## Drive the actual lobby, WebSocket autoload, match scene and controls on each peer.
+
+var net: Node
+var host := false
+var code_file := ""
+var stage := "startup"
+var shot_seen := false
+var blast_seen := false
+var remote_moved := false
+var captured := false
+
+func _initialize() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--code-file="):
+			code_file = arg.trim_prefix("--code-file=")
+		elif arg == "--host-player":
+			host = true
+	create_timer(55.0).timeout.connect(func(): fail("timeout at " + stage))
+	run.call_deferred()
+
+func fail(message: String) -> void:
+	printerr("FAIL ", message)
+	quit(1)
+
+func checkpoint(message: String) -> void:
+	stage = message
+	print("ok ", message)
+
+func capture(label: String) -> void:
+	if DisplayServer.get_name() == "headless" or not host:
+		return
+	RenderingServer.render_loop_enabled = true
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(code_file.get_base_dir() + "/" + label + ".png")
+	RenderingServer.render_loop_enabled = false
+
+func run() -> void:
+	net = root.get_node("Net")
+	net.notice.connect(func(message): print("notice ", message))
+	net.effect.connect(func(event):
+		if event.type == "shot":
+			shot_seen = true
+		if event.type == "blast":
+			blast_seen = true)
+	net.snapshot.connect(func(state):
+		for actor in state.actors:
+			if int(actor.peer) != net.player_id and absf(actor.p[2]) < 20.5:
+				remote_moved = true)
+	change_scene_to_file("res://scenes/lobby.tscn")
+	await scene_changed
+	current_scene._modes[1].pressed.emit()
+	current_scene._arenas[1].pressed.emit()
+	current_scene._play.pressed.emit()
+	await process_frame
+	var panel = current_scene._room
+	panel._name_field.text = "Swift" if host else "Comet"
+	if host:
+		panel.find_child("1v1", true, false).pressed.emit()
+		await capture("entry")
+		panel.find_child("CREATE ROOM", true, false).pressed.emit()
+		while net.room.is_empty():
+			await process_frame
+		var f := FileAccess.open(code_file, FileAccess.WRITE)
+		f.store_string(net.room.code)
+		f.close()
+	else:
+		while not FileAccess.file_exists(code_file) or FileAccess.get_file_as_string(code_file).is_empty():
+			await process_frame
+		panel._code.text = FileAccess.get_file_as_string(code_file)
+		panel.find_child("JOIN ROOM", true, false).pressed.emit()
+	while net.room.is_empty() or net.room.players.size() < 2:
+		await process_frame
+	checkpoint("two peers joined a 1v1 Foundry room")
+	if host:
+		panel.find_child("SWITCH SIDE", true, false).pressed.emit()
+	while int(net.room.players[0].team) != 1:
+		await process_frame
+	checkpoint("changed sides")
+	panel.find_child("READY UP", true, false).pressed.emit()
+	if host:
+		while not net.room.players.all(func(p): return p.ready):
+			await process_frame
+		await capture("room")
+		panel.find_child("START MATCH", true, false).pressed.emit()
+	await scene_changed
+	var game = current_scene
+	var mm = game.match_mgr
+	while not game.hud.is_buy_open():
+		await process_frame
+	if mm.rules == null or game.level.blue_spawns[2].x != 13.0:
+		fail("incorrect arena")
+		return
+	var order := &"m590" if host else &"smg"
+	mm.try_buy(order)
+	while game.player.weapons.current().id != order:
+		await process_frame
+	checkpoint("server confirmed purchase")
+	mm.ready_up()
+	while mm.phase != RoundSimulation.Phase.LIVE:
+		await process_frame
+	checkpoint("live")
+	if host:
+		var id := int(net.player_id)
+		net._socket.close()
+		while net.online:
+			await process_frame
+		while not net.online:
+			await process_frame
+		if net.player_id != id or game.player.weapons.current().id != order:
+			fail("reconnection lost seat or loadout")
+			return
+		checkpoint("reconnected to the same seat")
+	else:
+		await create_timer(2.5).timeout
+	Input.action_press("move_forward")
+	await create_timer(0.52).timeout
+	Input.action_release("move_forward")
+	Input.action_press("fire")
+	await create_timer(0.14).timeout
+	Input.action_release("fire")
+	while not shot_seen or not remote_moved:
+		await process_frame
+	checkpoint("movement and shot effects replicated")
+	await capture("live")
+	if host:
+		Input.action_press("grenade")
+	while mm.phase != RoundSimulation.Phase.ROUND_END:
+		await process_frame
+	Input.action_release("grenade")
+	if not blast_seen or mm.score[0] != 1:
+		fail("blast and winner must agree")
+		return
+	checkpoint("grenade, elimination and round score confirmed")
+	while mm.phase != RoundSimulation.Phase.BUY:
+		await process_frame
+	if game.player.dead or game.player.health != 200 or mm.round_no != 2:
+		fail("round reset")
+		return
+	checkpoint("next round restored 200 HP")
+	await create_timer(0.3).timeout
+	game._lobby()
+	await scene_changed
+	checkpoint("left room for lobby")
+	current_scene.queue_free()
+	for voice in root.get_node("SFX").get_children():
+		if voice is AudioStreamPlayer or voice is AudioStreamPlayer3D:
+			voice.stop()
+	await create_timer(0.18).timeout
+	quit()

@@ -1,0 +1,347 @@
+class_name Player
+extends Combatant
+## First/third-person controller. The body moves on the physics tick; the camera rig is a separate
+## top-level node that follows the body's *interpolated* transform every rendered frame, so
+## looking and moving stay smooth at any refresh rate (camera-systems skill).
+
+signal health_changed(current: float, maximum: float)
+signal damaged(amount: float, from_position: Vector3)
+signal died(killer: Combatant)
+signal armor_changed(current: float, maximum: float)
+
+const MAX_PITCH := deg_to_rad(85.0)
+const MAX_PUNCH := deg_to_rad(9.0)
+
+@export_group("Look")
+@export var mouse_sensitivity := 0.0022      ## radians per pixel
+@export var stick_look_speed := 3.4          ## radians per second at full deflection
+@export var stick_curve := 1.6               ## >1 gives finer aim near the stick centre
+@export var invert_y := false
+
+@export_group("Movement")
+@export var walk_speed := 5.5
+@export var sprint_speed := 8.6
+@export var ads_speed_mult := 0.6
+@export var ground_accel := 55.0
+@export var air_accel := 14.0
+@export var gravity := 24.0
+@export var jump_velocity := 7.6
+@export var coyote_time := 0.10
+@export var jump_buffer_time := 0.12
+
+@export_group("Camera")
+@export var base_fov := 80.0
+@export var eye_height := 1.62
+@export var head_bob := true
+@export_range(0.0, 1.0) var shake_strength := 1.0   ## accessibility: 0 turns camera shake off
+
+var network_driven := false
+var replica := false
+var command: Dictionary = {}
+var third_person := false
+var shoulder_side := 1.0
+var _prefer_third := false
+var _shoulder_blend := 1.0
+var _camera_sweep := PhysicsShapeQueryParameters3D.new()
+var _camera_sphere := SphereShape3D.new()
+var _hidden_teammate: Node3D
+var _assist := preload("res://scripts/aim_help.gd").new()
+
+var max_armor := Catalog.ARMOR_POINTS
+var dead := false
+var spectate_target: Node3D = null           ## while dead, the camera rides along with this teammate
+var sprinting := false
+var trauma := 0.0
+var look_velocity := Vector2.ZERO            ## smoothed (yaw right, pitch down) in rad/s, for viewmodel sway
+
+var _yaw := 0.0
+var _pitch := 0.0
+var _punch := Vector2.ZERO                   ## x = pitch, y = yaw; recoil climb in radians
+var _punch_delay := 0.0
+var _look_accum := Vector2.ZERO
+var _coyote := 0.0
+var _jump_buffer := 0.0
+var _was_on_floor := true
+var _bob_t := 0.0
+var _land_dip := 0.0
+var _step_dist := 0.0
+var _shake_t := 0.0
+
+@onready var camera_rig: Node3D = $CameraRig
+@onready var camera: Camera3D = $CameraRig/Camera3D
+@onready var weapons: WeaponController = $CameraRig/Camera3D/Weapons
+
+func _ready() -> void:
+	_apply_preferences()
+	Settings.controls_changed.connect(_apply_preferences)
+	add_to_group("combatants")
+	if not network_driven:
+		team = TEAM_BLUE
+	health = max_health
+	camera_rig.top_level = true
+	camera_rig.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	camera.fov = base_fov
+	_yaw = rotation.y
+	_camera_sweep.collision_mask = 1
+	_camera_sweep.shape = _camera_sphere
+	configure_view()
+	health_changed.emit(health, max_health)
+
+func configure_view() -> void:
+	_prefer_third = rules.camera_mode == 2
+	shoulder_side = 1.0
+	_shoulder_blend = shoulder_side
+	_update_camera(0.0)
+
+func is_alive() -> bool:
+	return not dead
+
+## Fresh round: full health, no armor, pistol only, frozen until the round goes live.
+func reset_for_round(pos: Vector3, yaw: float) -> void:
+	dead = false
+	_clear_knock()
+	_jump_buffer = 0.0
+	sprinting = false
+	health = max_health
+	armor = 0.0
+	frozen = true
+	spectate_target = null
+	trauma = 0.0
+	weapons.set_loadout(null)
+	teleport(pos, yaw)
+	health_changed.emit(health, max_health)
+	armor_changed.emit(armor, max_armor)
+
+func add_armor(points: float) -> void:
+	armor = minf(armor + points, max_armor)
+	armor_changed.emit(armor, max_armor)
+
+## Place the player and snap the camera there (no interpolation slide).
+func teleport(pos: Vector3, yaw: float) -> void:
+	global_position = pos
+	velocity = Vector3.ZERO
+	_yaw = yaw
+	_pitch = 0.0
+	_punch = Vector2.ZERO
+	rotation.y = yaw
+	reset_physics_interpolation()
+	_update_camera(0.0)
+
+# ------------------------------------------------------------------ input and look
+
+func _unhandled_input(event: InputEvent) -> void:
+	if dead or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	if event is InputEventMouseMotion:
+		# screen_relative is unscaled by the stretch settings, so sensitivity doesn't change
+		# with window size (camera-systems skill).
+		var m := event as InputEventMouseMotion
+		_apply_look(m.screen_relative * mouse_sensitivity * weapons.sensitivity_scale())
+
+## Look input from the touch layer, already converted to radians (finger travel / screen height).
+func touch_look(radians: Vector2) -> void:
+	if not dead:
+		_apply_look(radians * weapons.sensitivity_scale(), true)
+
+func _apply_look(d: Vector2, assisted := false) -> void:
+	if assisted and not d.is_zero_approx():
+		d = _assist.adjust(self, d)
+	_yaw -= d.x
+	_pitch = clampf(_pitch - d.y * (-1.0 if invert_y else 1.0), -MAX_PITCH, MAX_PITCH)
+	_look_accum += d
+
+func _process(delta: float) -> void:
+	if rules.camera_mode == 0 and Input.is_action_just_pressed("view_toggle"):
+		_prefer_third = not _prefer_third
+	if _prefer_third and Input.is_action_just_pressed("shoulder"):
+		shoulder_side *= -1.0
+	if not dead:
+		var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+		if stick != Vector2.ZERO:
+			stick = stick.normalized() * pow(stick.length(), stick_curve)
+			_apply_look(stick * stick_look_speed * delta * weapons.sensitivity_scale(), true)
+	look_velocity = look_velocity.lerp(_look_accum / maxf(delta, 0.0001), 1.0 - exp(-20.0 * delta))
+	_look_accum = Vector2.ZERO
+	_update_punch(delta)
+	trauma = maxf(trauma - 1.5 * delta, 0.0)
+	_land_dip = lerpf(_land_dip, 0.0, 1.0 - exp(-9.0 * delta))
+	_update_camera(delta)
+
+# ------------------------------------------------------------------ recoil, shake, camera
+
+## View climb from recoil. Real aim: the weapon fires along the climbed view, and it recovers
+## by itself shortly after the last shot.
+func add_punch(pitch_deg: float, yaw_deg: float) -> void:
+	_punch.x = minf(_punch.x + deg_to_rad(pitch_deg), MAX_PUNCH)
+	_punch.y += deg_to_rad(yaw_deg)
+	_punch_delay = 0.09
+
+func _update_punch(delta: float) -> void:
+	if _punch_delay > 0.0:
+		_punch_delay -= delta
+		return
+	_punch = _punch.lerp(Vector2.ZERO, 1.0 - exp(-7.0 * delta))
+
+## Camera shake is visual only: it moves the Camera3D under the rig, never the aim.
+func add_trauma(amount: float) -> void:
+	trauma = clampf(trauma + amount, 0.0, 1.0)
+
+func _shoulder_position(eye: Vector3, look: Basis, delta: float) -> Vector3:
+	_shoulder_blend = move_toward(_shoulder_blend, shoulder_side, delta * 12.0)
+	var offset := Vector3(0.78 * _shoulder_blend, 0.31, lerpf(2.65, 1.45, weapons.ads_amount))
+	# Enclose the near-plane corners, including bob and shake on wide displays.
+	var size := camera.get_viewport().get_visible_rect().size
+	var half_height := camera.near * tan(deg_to_rad(maxf(base_fov + 5.0, camera.fov)) * 0.5)
+	var radius := Vector3(half_height * size.aspect(), half_height, camera.near).length() + 0.05
+	if not is_equal_approx(radius, _camera_sphere.radius):
+		_camera_sphere.radius = radius
+	_camera_sweep.transform = Transform3D(Basis.IDENTITY, eye)
+	_camera_sweep.motion = look * offset
+	var space := get_world_3d().direct_space_state
+	var safe := space.cast_motion(_camera_sweep)[0]
+	var position_safe := eye + _camera_sweep.motion * safe
+	if safe < 1.0:
+		# Against a rear wall keep the shoulder clear of the reticle, if the side is open.
+		offset.z *= safe
+		_camera_sweep.motion = look * offset
+		if space.cast_motion(_camera_sweep)[0] == 1.0:
+			return eye + _camera_sweep.motion
+	return position_safe
+
+func _update_camera(delta: float) -> void:
+	var pos := get_global_transform_interpolated().origin + Vector3(0.0, (0.62 if knocked else eye_height) - _land_dip, 0.0)
+	var look := Basis.from_euler(Vector3(_pitch + _punch.x, _yaw + _punch.y, 0.0), EULER_ORDER_YXZ)
+	var scoped := is_standing() and weapons.scope_amount() > 0.6
+	third_person = _prefer_third and not scoped
+	weapons.visible = is_standing() and not third_person and not scoped
+	var hide_model: Node3D
+	if dead and is_instance_valid(spectate_target):
+		# Spectating: ride along with a living teammate's head, looking where they look.
+		pos = spectate_target.get_global_transform_interpolated().origin + Vector3(0.0, 1.6, 0.0)
+		look = Basis.from_euler(Vector3(0.0, spectate_target.rotation.y, 0.0), EULER_ORDER_YXZ)
+		if not third_person:
+			hide_model = spectate_target.get_node_or_null("Model")
+	if is_instance_valid(_hidden_teammate) and _hidden_teammate != hide_model:
+		_hidden_teammate.show()
+	_hidden_teammate = hide_model
+	if _hidden_teammate:
+		_hidden_teammate.hide()
+	if third_person:
+		pos = _shoulder_position(pos, look, delta)
+	camera_rig.global_transform = Transform3D(look, pos)
+
+	var shake := trauma * trauma * shake_strength
+	_shake_t += delta * 28.0
+	var rot := Vector3(sin(_shake_t * 1.7), sin(_shake_t * 2.3 + 1.0), sin(_shake_t * 1.3 + 2.0))
+	camera.rotation = Vector3(rot.x * 0.022, rot.y * 0.022, rot.z * 0.03) * shake
+
+	var hs := Vector2(velocity.x, velocity.z).length()
+	var bob := Vector3.ZERO
+	if head_bob and is_on_floor() and hs > 0.5 and not dead:
+		_bob_t += hs * delta * 1.9
+		var amp := (1.0 - weapons.ads_amount * 0.85) * clampf(hs / walk_speed, 0.0, 1.5)
+		bob = Vector3(cos(_bob_t * 0.5) * 0.010, sin(_bob_t) * 0.014, 0.0) * amp
+	camera.position = bob + Vector3(rot.y, rot.x, 0.0) * 0.012 * shake
+
+	var hip_fov := base_fov + (5.0 if sprinting else 0.0)
+	var target_fov := lerpf(hip_fov, weapons.current().ads_fov, weapons.ads_amount)
+	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-12.0 * delta))
+
+# ------------------------------------------------------------------ movement
+
+func held(action: String) -> bool:
+	return command.get(action, false) if network_driven else Input.is_action_pressed(action)
+
+func pressed(action: String) -> bool:
+	return command.get("tap_" + action, false) if network_driven else Input.is_action_just_pressed(action)
+
+func _physics_process(delta: float) -> void:
+	if not replica:
+		_tick_bleed(delta)
+		if not frozen and is_standing() and held("revive"):
+			var ally := revive_target if is_instance_valid(revive_target) else nearest_downed_ally()
+			_tick_revive(ally, delta)
+		else:
+			_cancel_revive()
+	var input := Vector2.ZERO
+	if not dead and not frozen and revive_target == null:
+		input = command.move if network_driven else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var wish := Basis(Vector3.UP, _yaw) * Vector3(input.x, 0.0, input.y)
+
+	var wants_sprint := not knocked and input.y < -0.1 and held("sprint")
+	sprinting = wants_sprint and not weapons.is_aiming() and not weapons.is_fire_held()
+	var speed := sprint_speed if sprinting else walk_speed
+	speed = CRAWL_SPEED if knocked else speed * lerpf(1.0, ads_speed_mult, weapons.ads_amount)
+
+	var on_floor := is_on_floor()
+	var accel := ground_accel if on_floor else (air_accel if wish != Vector3.ZERO else 2.0)
+	var horiz := Vector2(velocity.x, velocity.z).move_toward(Vector2(wish.x, wish.z) * speed, accel * delta)
+	velocity.x = horiz.x
+	velocity.z = horiz.y
+
+	_coyote = coyote_time if on_floor else maxf(_coyote - delta, 0.0)
+	if not is_standing() or frozen or revive_target != null:
+		_jump_buffer = 0.0
+	elif pressed("jump"):
+		_jump_buffer = jump_buffer_time
+	else:
+		_jump_buffer = maxf(_jump_buffer - delta, 0.0)
+	if not on_floor:
+		velocity.y -= gravity * delta
+	if _jump_buffer > 0.0 and _coyote > 0.0:
+		velocity.y = jump_velocity
+		SFX.play(&"jump", -5.0)
+		_jump_buffer = 0.0
+		_coyote = 0.0
+
+	var vy_before := velocity.y
+	rotation.y = _yaw
+	move_and_slide()
+
+	if is_on_floor() and not _was_on_floor and vy_before < -5.0:
+		_land_dip = clampf(-vy_before * 0.012, 0.03, 0.16)
+		add_trauma(0.12)
+		SFX.play(&"land", -4.0)
+	_was_on_floor = is_on_floor()
+
+	var hs := Vector2(velocity.x, velocity.z).length()
+	if is_on_floor() and hs > 1.0:
+		_step_dist += hs * delta
+		if _step_dist > (3.4 if sprinting else 2.4):
+			_step_dist = 0.0
+			play_step(-13.0)
+
+# ------------------------------------------------------------------ health
+
+func _on_damage_received(amount: float, point: Vector3, _attacker: Combatant, down: bool) -> void:
+	if down:
+		sprinting = false
+		weapons.visible = false
+	armor_changed.emit(armor, max_armor)
+	if health > 0.0:
+		health_changed.emit(health, max_health)
+	damaged.emit(amount, point)
+	add_trauma(0.25 + amount * 0.012)
+	SFX.play(&"player_hurt", -4.0)
+
+func _on_revived() -> void:
+	_update_camera(0.0)
+	health_changed.emit(health, max_health)
+
+func _die(_headshot: bool, killer: Combatant) -> void:
+	dead = true
+	weapons.visible = false
+	health_changed.emit(health, max_health)
+	died.emit(killer)
+
+func heal(amount: float) -> void:
+	if not is_standing():
+		return
+	health = minf(health + amount, max_health)
+	health_changed.emit(health, max_health)
+
+func _apply_preferences() -> void:
+	base_fov = Settings.fov
+	shake_strength = Settings.shake
+	mouse_sensitivity = 0.0022 * Settings.sensitivity
+	stick_look_speed = 3.4 * Settings.sensitivity
