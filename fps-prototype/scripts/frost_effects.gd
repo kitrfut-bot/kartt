@@ -2,6 +2,7 @@ extends Control
 ## One animation per layer. Another shot restarts its burst, not the medal or the wake.
 
 const UI := preload("res://scripts/game_ui.gd")
+const Layout := preload("res://scripts/touch_layout.gd")
 const INK := Color("06182e")
 const ICE := Color("efffff")
 const COMPACT_HEIGHT := 520
@@ -16,6 +17,7 @@ class Pulse:
 	var caption: String
 	var duration: float
 
+var _editor_rect := Rect2()
 var _playing: Dictionary[StringName, Pulse] = {}
 var _trail_start: Vector2
 var _trail_end: Vector2
@@ -82,8 +84,19 @@ func _process(delta: float) -> void:
 	set_process(not _playing.is_empty())
 	queue_redraw()
 
+func preview_quatra(rect: Rect2) -> void:
+	_editor_rect = rect
+	queue_redraw()
+
 func _draw() -> void:
 	if size.x <= 0 or size.y <= 0:
+		return
+	if _editor_rect.has_area():
+		var preview := Pulse.new()
+		preview.time = 0.36
+		preview.tint = Color("62eaff")
+		preview.caption = "QUATRA"
+		_quatra(preview, _editor_rect)
 		return
 	# Compact previews put the burst over artwork instead of a reticle.
 	var compact := size.y < COMPACT_HEIGHT
@@ -115,13 +128,15 @@ func _draw() -> void:
 				var edge := size.y * (0.87 if compact else 1.0)
 				draw_set_transform(Vector2(0, edge), 0, Vector2.ONE * unit)
 				_wake(p.time, p.tint, size.x / unit)
-			&"confirm", &"quatra":
-				var finale := key == &"quatra"
+			&"quatra":
+				if compact:
+					_quatra(p, Rect2((size - Layout.QUATRA_SIZE) * 0.5, Layout.QUATRA_SIZE))
+				else:
+					_quatra(p, Layout.quatra_rect(size, Layout.current()))
+			&"confirm":
 				var pop := smoothstep(0, 0.07, p.time) - smoothstep(0.07, 0.15, p.time)
-				var crown_y := 0.39 if compact else 0.305
-				var center := size * Vector2(0.5, crown_y if finale else 0.73)
-				draw_set_transform(center, 0, Vector2.ONE * unit * (1.0 + pop * 0.065))
-				_medal(p, finale)
+				draw_set_transform(size * Vector2(0.5, 0.73), 0, Vector2.ONE * unit * (1.0 + pop * 0.065))
+				_medal(p, false)
 
 func _glow(at: Vector2, radius: Vector2, tint: Color) -> void:
 	draw_texture_rect(_halo, Rect2(at - radius, 2 * radius), false, tint)
@@ -186,6 +201,8 @@ func _recharge(t: float, tint: Color) -> void:
 
 func _final_shot(t: float, tint: Color, unit: float, compact: bool, crown: bool) -> void:
 	var a := smoothstep(0.0, 0.055, t) * (1.0 - smoothstep(0.7, 1.0, t))
+	if crown:
+		a *= 0.7 * (1.0 - smoothstep(0.14, 0.42, t))
 	var spread := 1.0 - pow(1.0 - minf(t * 3.0, 1.0), 3)
 	draw_set_transform(size * 0.5, 0)
 	var radius := size * 0.5
@@ -195,20 +212,21 @@ func _final_shot(t: float, tint: Color, unit: float, compact: bool, crown: bool)
 			var y := radius.y * ((i + 0.5) / 8.0 - 1.0)
 			var start := Vector2(side * (radius.x + 6), y)
 			var reach := (0.11 + 0.135 * sin(i * 2.0) * sin(i * 2.0)) * spread
+			if crown:
+				reach *= 0.45
 			var tip := Vector2(side * radius.x * (1.0 - reach), y * (1.0 - reach * 1.3))
 			_shard(start, tip, (7 + i % 4 * 4) * unit, tint, a * 0.7)
 			if i % 3 == 0:
 				_star(tip, 12 * unit, tint, a)
-	var anchor := size * Vector2(0.5, 0.39 if compact else 0.30)
 	if crown:
-		anchor.y += 88 * unit
+		return
+	var anchor := size * Vector2(0.5, 0.39 if compact else 0.30)
 	draw_set_transform(anchor, 0, Vector2.ONE * unit)
-	if not crown:
-		for i in 12:
-			var v := Vector2.UP.rotated(TAU * i / 12)
-			_shard(v * 12, v * Vector2(290, 106) * (0.4 + spread * 0.6), 14, tint, a)
-		_glow(Vector2.ZERO, Vector2(380, 138), Color(tint, a * 0.58))
-	_banner("FINAL SHOT", 0.0, not crown, tint, a, t)
+	for i in 12:
+		var v := Vector2.UP.rotated(TAU * i / 12)
+		_shard(v * 12, v * Vector2(290, 106) * (0.4 + spread * 0.6), 14, tint, a)
+	_glow(Vector2.ZERO, Vector2(380, 138), Color(tint, a * 0.58))
+	_banner("FINAL SHOT", 0.0, true, tint, a, t)
 
 func _spread(t: float, tint: Color) -> void:
 	var a := 1.0 - smoothstep(0.16, 1, t)
@@ -263,6 +281,26 @@ func _wake(t: float, tint: Color, width: float) -> void:
 		if x > 0:
 			_shard(start, end, 4, tint, 1.0 - smoothstep(0.68, 1, t))
 
+func _quatra(p: Pulse, rect: Rect2) -> void:
+	var t := p.time
+	var enter := smoothstep(0.0, 0.09, t)
+	var leave := smoothstep(0.76, 1.0, t)
+	var bounce := enter - smoothstep(0.09, 0.18, t)
+	var zoom := 0.62 + 0.38 * enter + 0.06 * bounce - 0.18 * leave
+	var lift := 16.0 + 44.0 * (1.0 - enter) - 32.0 * leave + 6.0 * sin(t * TAU * 2.0)
+	var unit := rect.size.x / 890.0
+	draw_set_transform(rect.get_center() + Vector2.DOWN * lift * unit, 0.0, Vector2.ONE * unit * zoom)
+	var a := enter * (1.0 - leave)
+	for side in [-1, 1]:
+		for i in 3:
+			var phase := fposmod(2.4 * t + i / 3.0, 1.0)
+			var point := Vector2(side * (130 + phase * 224), -38 - 58 * sin(phase * PI))
+			_star(point, 13, p.tint, sin(phase * PI) * a)
+	_medal(p, true)
+	var reveal := smoothstep(0.12, 0.24, t)
+	if reveal > 0:
+		_banner("FINAL SHOT", 73.0 + 22.0 * (1.0 - reveal), false, p.tint, a * reveal, t)
+
 func _medal(p: Pulse, finale: bool) -> void:
 	var t := p.time
 	var tint := p.tint
@@ -285,8 +323,10 @@ func _medal(p: Pulse, finale: bool) -> void:
 	for side: int in [-1, 1]:
 		for i in 5:
 			var root := hub + Vector2(side * 68, 20) * span
-			var reach := (350 - i * 35) * (0.35 + 0.65 * unfurl)
-			var tip := hub + Vector2(side * reach, (-76 + i * 34) * unfurl) * span
+			var fan := smoothstep(i * 0.018, 0.14 + i * 0.018, t) if finale else unfurl
+			var reach := (350 - i * 35) * (0.35 + 0.65 * fan)
+			var ripple := 14.0 * sin(14.0 * t - i * 0.68) if finale else 0.0
+			var tip := hub + Vector2(side * reach, (-76 + i * 34 + ripple) * fan) * span
 			_shard(root, tip, (18 - i) * span, tint, a)
 			draw_line(root, tip, Color(ICE, a * 0.84), 1.4, true)
 		if finale:
@@ -298,7 +338,7 @@ func _medal(p: Pulse, finale: bool) -> void:
 		_star(Vector2(0, -139 + 35 * (1 - unfurl)), 10, tint, a)
 		hub = Vector2(0, -66)
 	_emblem(hub, tint, a)
-	_banner(p.caption, 0 if finale else 20, finale, tint, a, t)
+	_banner(p.caption, 0 if finale else 20, finale, tint, a, t, finale)
 
 func _emblem(hub: Vector2, tint: Color, a: float) -> void:
 	for i in 6:
@@ -310,7 +350,7 @@ func _emblem(hub: Vector2, tint: Color, a: float) -> void:
 	_glow(hub, Vector2.ONE * 34, Color(tint, 0.5 * a))
 	_flake(self, hub, 25, Color(ICE, a))
 
-func _banner(caption: String, y: float, finale: bool, tint: Color, a: float, t: float) -> void:
+func _banner(caption: String, y: float, finale: bool, tint: Color, a: float, t: float, animate := false) -> void:
 	var w := 158 if finale else 109
 	var h := 39 if finale else 22
 	var outline := PackedVector2Array([Vector2(-w - h, y), Vector2(-w, y - h),
@@ -331,9 +371,19 @@ func _banner(caption: String, y: float, finale: bool, tint: Color, a: float, t: 
 	pixels = clampi(floori(pixels * (2 * w - 24) / maxf(width, 1)), 1, pixels)
 	var baseline := y + pixels * 0.33
 	var at := Vector2(-w, baseline)
-	draw_string(UI.DISPLAY, at + Vector2(0, 2), caption, HORIZONTAL_ALIGNMENT_CENTER,
-		2 * w, pixels, Color(tint.darkened(0.56), a))
-	draw_string(UI.DISPLAY, at, caption, HORIZONTAL_ALIGNMENT_CENTER, 2 * w, pixels, Color(ICE, a))
+	if animate:
+		var x := -UI.DISPLAY.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x * 0.5
+		for i in caption.length():
+			var reveal := smoothstep(0.025 + i * 0.018, 0.11 + i * 0.018, t)
+			var glint := maxf(0.0, 1.0 - absf(t * 16.0 - i - 4.0))
+			var pos := Vector2(x, baseline - 30.0 * (1.0 - reveal) - 5.0 * glint)
+			draw_string(UI.DISPLAY, pos, caption[i], HORIZONTAL_ALIGNMENT_LEFT, -1, pixels,
+				Color(ICE.lerp(tint, glint), a * reveal))
+			x += UI.DISPLAY.get_string_size(caption[i], HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x
+	else:
+		draw_string(UI.DISPLAY, at + Vector2(0, 2), caption, HORIZONTAL_ALIGNMENT_CENTER,
+			2 * w, pixels, Color(tint.darkened(0.56), a))
+		draw_string(UI.DISPLAY, at, caption, HORIZONTAL_ALIGNMENT_CENTER, 2 * w, pixels, Color(ICE, a))
 	_star(Vector2(lerpf(-w, w, smoothstep(0.10, 0.65, t)), y - h), 13, tint, a)
 
 func style_feed(row: Control, accent: Color) -> void:

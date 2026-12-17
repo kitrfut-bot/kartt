@@ -14,6 +14,8 @@ Every equipped Winter Evo skin has a glowing reload animation, ice trails and a 
 
 Higher levels add the switch animation, shot burst, hit effect, animated kill feed, elimination medal and the **Quatra** crown on Final Shot. Skins are cosmetic in both Play with Bots and Custom. In Custom, other players see your finish, trails and elimination crystals. Players still buy their loadouts normally.
 
+To move the level-7 announcement, go to **Settings → Controls → Edit HUD**. Drag **Quatra**, adjust **Size**, then choose **Apply**. The crown and Final Shot label move together. **Reset** restores the default HUD layout after you apply it.
+
 ## Deploy the game server with a phone
 
 Use a mobile browser. Turn on **Desktop site** if the dashboard hides a setting.
