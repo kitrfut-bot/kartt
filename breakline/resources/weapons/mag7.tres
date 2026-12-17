@@ -1,0 +1,20 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/weapon.gd" id="1_spec"]
+
+[resource]
+script = ExtResource("1_spec")
+id = "mag7"
+title = "MAG-7"
+price = 1900
+cost = 950
+damage = 12
+pellets = 8
+head_multiplier = 1.6
+interval = 0.37
+reload_time = 2.3
+magazine = 8
+reserve = 32
+spread = 0.085
+recoil = 0.032
+distance = 27.0

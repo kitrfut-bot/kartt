@@ -1,0 +1,20 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/weapon.gd" id="1_spec"]
+
+[resource]
+script = ExtResource("1_spec")
+id = "mp40"
+title = "MP40"
+price = 1400
+cost = 700
+damage = 17
+pellets = 1
+head_multiplier = 1.85
+interval = 0.066
+reload_time = 1.8
+magazine = 28
+reserve = 112
+spread = 0.022
+recoil = 0.012
+distance = 48.0

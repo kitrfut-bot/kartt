@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/lobby/backdrop.gd" id="1_port"]
+[ext_resource type="Texture2D" path="res://assets/textures/world/harbor.png" id="2_bay"]
+[ext_resource type="Shader" path="res://scripts/maps/surf.gdshader" id="3_surface"]
+[ext_resource type="Texture2D" path="res://assets/textures/world/ripples.png" id="4_wave"]
+
+[sub_resource type="StandardMaterial3D" id="Port"]
+shading_mode = 0
+albedo_texture = ExtResource("2_bay")
+
+[sub_resource type="QuadMesh" id="Panorama"]
+material = SubResource("Port")
+size = Vector2(127, 24.5566)
+
+[sub_resource type="ShaderMaterial" id="Tide"]
+shader = ExtResource("3_surface")
+shader_parameter/ripples = ExtResource("4_wave")
+
+[sub_resource type="PlaneMesh" id="Ocean"]
+material = SubResource("Tide")
+size = Vector2(146, 100)
+
+[node name="Backdrop" type="Node3D"]
+script = ExtResource("1_port")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+position = Vector3(0, 0.96, 4.3)
+current = true
+fov = 31.7
+near = 0.12
+far = 120.0
+
+[node name="Harbor" type="MeshInstance3D" parent="."]
+position = Vector3(0, 10.955, -73.7)
+cast_shadow = 0
+mesh = SubResource("Panorama")
+
+[node name="Strait" type="MeshInstance3D" parent="."]
+position = Vector3(0, -1.25, -50)
+cast_shadow = 0
+mesh = SubResource("Ocean")

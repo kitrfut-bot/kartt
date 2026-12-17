@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/prop.gd" id="1_body"]
+[ext_resource type="Resource" path="res://resources/weapons/ump.tres" id="2_stats"]
+
+[node name="UMP" type="Node3D"]
+script = ExtResource("1_body")
+spec = ExtResource("2_stats")
+paint = Color(1.0, 0.3804, 0.1882, 1)
+reach = 0.505
+support = Vector3(0, 0.009, -0.292)
