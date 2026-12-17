@@ -6,7 +6,7 @@ const BACKDROP := preload("res://art/frost/polar_night.webp")
 const GOLD := Color("ffb82e")
 const PAPER := Color("f1f7fd")
 const CENTER := HORIZONTAL_ALIGNMENT_CENTER
-const SUPPORTERS := ["APPLE", "ANKAN", "AMAN", "RAIHAN", "TANBIR", "FAHIM", "IMTIAZ", "IMRAN", "ANNU"]
+const SUPPORTERS := ["APPLE", "ANKAN", "AMAN", "RAIHAN", "TANBIR", "FAHIM", "IMTIAZ", "IMRAN", "ANNU", "BISHAL"]
 
 var _developer := Control.new()
 var _thanks := UI.panel(Color("091929f5"), Color("426078"), 6)
@@ -47,7 +47,7 @@ func _build_thanks() -> void:
 		UI.place(_thanks, UI.panel(Color("395068")), 66, y, 640, 1)
 	for i in SUPPORTERS.size():
 		var label := UI.label(SUPPORTERS[i], 28, UI.BOLD, PAPER, CENTER)
-		UI.place(_thanks, label, 65 + i % 3 * 214, 186 + (i / 3) * 52, 214, 50)
+		UI.place(_thanks, label, 46 + i % 5 * 136, 208 + (i / 5) * 60, 136, 50)
 	var next := UI.button("CONTINUE", _finish, true, 26, "play")
 	UI.place(_thanks, next, 254, 382, 264, 64)
 
