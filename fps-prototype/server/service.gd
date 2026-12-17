@@ -128,18 +128,19 @@ func _enter(peer: Connection, data: Dictionary) -> String:
 			return "Use a callsign of 1–16 characters."
 		var room: Room
 		if data.op == "create":
-			if not Room.valid_settings(data):
-				return "Invalid map, team size or bot setting."
+			var rules := PracticeRules.from_room_dict(data.get("rules"))
+			if not rules or not data.get("bots") is bool:
+				return "Invalid room settings."
 			if _rooms.size() >= MAX_ROOMS:
 				return "Server full. Try again later."
-			room = Room.new(_code(), _next_id, data)
+			room = Room.new(_code(), _next_id, rules, data.bots)
 		elif data.op == "join" and data.get("code") is String:
 			room = _rooms.get(data.code)
 			if not room:
 				return "Room not found. Check the code."
 		else:
 			return "Create a room or join by code."
-		var error := room.join(_next_id, nickname)
+		var error := room.join(_next_id, nickname, data.get("evo"))
 		if not error.is_empty():
 			return error
 		peer.id = _next_id
@@ -185,6 +186,8 @@ func _command(peer: Connection, data: Dictionary) -> void:
 		return
 	var error := ""
 	match data.op:
+		"mods":
+			error = room.update_rules(peer.id, PracticeRules.from_room_dict(data.get("rules")), data.get("bots"))
 		"team":
 			error = room.pick_team(peer.id, data.get("team"))
 		"ready":
@@ -213,7 +216,7 @@ func _start(room: Room) -> void:
 	arena.snapshot.connect(_snapshot.bind(room))
 	arena.effect.connect(_effect.bind(room))
 	arena.finished.connect(_finished.bind(room))
-	arena.setup(room.snapshot())
+	arena.setup(room.rules, room.bots, room.players.values())
 
 func _finished(room: Room) -> void:
 	room.game.get_parent().queue_free()

@@ -11,6 +11,7 @@ var _goal := Vector3.ZERO
 var _yaw := 0.0
 var _aim := false
 var _burst := 0.0
+var _level := 0
 
 func setup(key: int, side: int, label: String, ally: bool) -> void:
 	team = side
@@ -43,7 +44,7 @@ func update(row: Dictionary, snap: bool) -> void:
 	knocked = row.down
 	model.transform = PRONE if knocked else Transform3D.IDENTITY
 	for zone in [$HitHead, $HitBody]:
-		zone.collision_layer = (8 if team == 1 else 32) if visible else 0
+		zone.collision_layer = HIT_LAYERS[team] if visible else 0
 		zone.transform = model.transform
 	if not visible:
 		return
@@ -54,9 +55,10 @@ func update(row: Dictionary, snap: bool) -> void:
 		position = _goal
 		rotation.y = _yaw
 		reset_physics_interpolation()
-	if StringName(row.weapon) != weapon.id:
+	if StringName(row.weapon) != weapon.id or _level != row.get("evo", 0):
 		weapon = Catalog.weapon(row.weapon)
-		avatar.equip(weapon.model)
+		_level = row.get("evo", 0)
+		avatar.equip(weapon.model, _level)
 	avatar.crawling = knocked
 	avatar.reviving = row.revive > 0
 	avatar.view_pitch = row.get("pitch", 0.0)
@@ -66,7 +68,10 @@ func update(row: Dictionary, snap: bool) -> void:
 func fire(end: Vector3) -> void:
 	var tip := avatar.fire()
 	Fx.flash(tip, Color("ffcd82"))
-	Fx.tracer(tip, end)
+	if Settings.Evo.unlocked(_level, &"spread"):
+		Fx.tracer(tip, end, Settings.Evo.accent(weapon.id), 0.022, 0.12)
+	else:
+		Fx.tracer(tip, end)
 	SFX.play_3d(weapon.sfx, tip, -3, weapon.sfx_pitch)
 	_burst = 0.28
 

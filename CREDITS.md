@@ -1,5 +1,9 @@
 # Breakline asset and code notes
 
+**DEV BY MIZAN**
+
+<sub>Special thanks to my supporters for playing my games: Apple, Ankan, Aman, Raihan, Tanbir, Fahim, Imtiaz, Imran, Annu and Bishal.</sub>
+
 This is an upgrade of the supplied Breakline game, not a redistribution of the reference game's content. The supplied networking example informed the WebSocket room and Render service architecture. Its maps, models, branding and gameplay assets are not included.
 
 The new lobby illustrations, wordmark, animated 3D operator, three UI typefaces, procedural shotgun and grenade artwork, effects and synthesized sound cues were created for this project. The old photographic lobby and third-party font files were removed. No asset downloads are required at runtime.

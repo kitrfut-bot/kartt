@@ -274,15 +274,17 @@ func _on_hurt(attacker: Combatant, amount: float, head: bool, down: bool, source
 		return
 	var actor := _id(attacker)
 	var target := _id(victim)
-	var weapon := "Grenade"
+	var gun := &""
 	if source != &"grenade":
-		weapon = _player.weapons.current().display_name if attacker == _player else Catalog.weapon(attacker.weapon_id).display_name
+		gun = _player.weapons.current().id if attacker == _player else attacker.weapon_id
+	var weapon := Catalog.weapon(gun).display_name if gun != &"" else "Grenade"
 	# Only a finishing hit can replace the downer's credit for a later bleed-out.
 	if down or not victim.knocked:
-		_last_hit[target] = {"id": actor, "name": _name_of(attacker), "weapon": weapon, "amount": ceili(amount), "head": head}
+		_last_hit[target] = {"id": actor, "name": _name_of(attacker), "weapon": weapon, "gun": gun, "amount": ceili(amount), "head": head}
 	sim.record_damage(actor, target, amount, down)
 	if attacker == _player and attacker.team != victim.team:
 		_hud.show_damage(ceili(amount), head)
+		_hud.frost_hit(gun, Settings.evo_level(gun))
 	if down:
 		SFX.play_3d(&"knock", victim.global_position)
 		if victim.team == _player.team:
@@ -325,7 +327,10 @@ func _elimination(victim: Combatant, head: bool, killer: Combatant) -> void:
 			head = hit.head
 		sim.record_kill(actor, target, head)
 		var color := HUD.GOLD if actor == 0 else (HUD.BLUE if actor < 4 else HUD.RED)
-		_hud.add_elimination(hit.name, _name_of(victim), hit.weapon, head, color)
+		var local_kill := actor == 0 and victim.team != _player.team
+		var last := local_kill and not _bots().any(func(bot): return bot.team == victim.team and bot.is_standing())
+		var level := Settings.evo_level(hit.gun) if actor == 0 else 0
+		_hud.add_elimination(hit.name, _name_of(victim), hit.weapon, head, color, hit.gun, level, local_kill, last)
 		if victim == _player:
 			_hud.show_recap("%s   /   %s   /   %d DMG%s" % [hit.name, hit.weapon, hit.amount, "   HEADSHOT" if head else ""])
 		_hud.set_coins(player_coins)
