@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/prop.gd" id="1_body"]
+[ext_resource type="Resource" path="res://resources/weapons/awm.tres" id="2_stats"]
+
+[node name="AWM" type="Node3D"]
+script = ExtResource("1_body")
+spec = ExtResource("2_stats")
+paint = Color(0.6078, 0.9176, 0.3059, 1)
+reach = 0.756
+support = Vector3(0, 0.009, -0.343)

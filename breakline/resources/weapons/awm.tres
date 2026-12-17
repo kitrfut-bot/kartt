@@ -1,0 +1,20 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/weapon.gd" id="1_spec"]
+
+[resource]
+script = ExtResource("1_spec")
+id = "awm"
+title = "AWM"
+price = 3200
+cost = 1500
+damage = 88
+pellets = 1
+head_multiplier = 2.0
+interval = 1.12
+reload_time = 2.5
+magazine = 5
+reserve = 20
+spread = 0.001
+recoil = 0.047
+distance = 160.0

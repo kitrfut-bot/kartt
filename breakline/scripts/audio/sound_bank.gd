@@ -1,0 +1,38 @@
+extends RefCounted
+
+const MUSIC := preload("res://assets/audio/tide_circuit.ogg")
+
+const CUES := {
+	"draw": preload("res://assets/audio/events/draw.wav"),
+	"explosion": preload("res://assets/audio/events/explosion.wav"),
+	"grenade": preload("res://assets/audio/events/grenade.wav"),
+	"head": preload("res://assets/audio/events/head.wav"),
+	"hit": preload("res://assets/audio/events/hit.wav"),
+	"impact0": preload("res://assets/audio/events/impact0.wav"),
+	"impact1": preload("res://assets/audio/events/impact1.wav"),
+	"impact2": preload("res://assets/audio/events/impact2.wav"),
+	"jump": preload("res://assets/audio/events/jump.wav"),
+	"kill": preload("res://assets/audio/events/kill.wav"),
+	"knock": preload("res://assets/audio/events/knock.wav"),
+	"loss": preload("res://assets/audio/events/loss.wav"),
+	"revive": preload("res://assets/audio/events/revive.wav"),
+	"step0": preload("res://assets/audio/events/step0.wav"),
+	"step1": preload("res://assets/audio/events/step1.wav"),
+	"step2": preload("res://assets/audio/events/step2.wav"),
+	"step3": preload("res://assets/audio/events/step3.wav"),
+	"ui": preload("res://assets/audio/events/ui.wav"),
+	"wall": preload("res://assets/audio/events/wall.wav"),
+	"win": preload("res://assets/audio/events/win.wav"),
+	"awm": preload("res://assets/audio/weapons/awm.wav"),
+	"awm_reload": preload("res://assets/audio/weapons/awm_reload.wav"),
+	"m1887": preload("res://assets/audio/weapons/m1887.wav"),
+	"m1887_reload": preload("res://assets/audio/weapons/m1887_reload.wav"),
+	"m590": preload("res://assets/audio/weapons/m590.wav"),
+	"m590_reload": preload("res://assets/audio/weapons/m590_reload.wav"),
+	"mag7": preload("res://assets/audio/weapons/mag7.wav"),
+	"mag7_reload": preload("res://assets/audio/weapons/mag7_reload.wav"),
+	"mp40": preload("res://assets/audio/weapons/mp40.wav"),
+	"mp40_reload": preload("res://assets/audio/weapons/mp40_reload.wav"),
+	"ump": preload("res://assets/audio/weapons/ump.wav"),
+	"ump_reload": preload("res://assets/audio/weapons/ump_reload.wav"),
+}

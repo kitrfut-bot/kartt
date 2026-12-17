@@ -1,0 +1,13 @@
+.godot/
+/build/
+/android/
+*.keystore
+*.jks
+*.p12
+*.key
+*.pem
+*.apk
+*.aab
+*.pck
+*.log
+*.tmp

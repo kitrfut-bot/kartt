@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/gameplay/game.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/maps/arena.tscn" id="2"]
+[ext_resource type="Script" path="res://scripts/player/client_camera.gd" id="3"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="4"]
+
+[node name="Game" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Arena" parent="." instance=ExtResource("2")]
+
+[node name="Camera" type="Camera3D" parent="."]
+script = ExtResource("3")
+
+[node name="Overlay" type="CanvasLayer" parent="."]
+
+[node name="HUD" parent="Overlay" instance=ExtResource("4")]
