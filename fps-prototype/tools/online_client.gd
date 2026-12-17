@@ -37,6 +37,8 @@ func capture(label: String) -> void:
 
 func run() -> void:
 	net = root.get_node("Net")
+	var settings := root.get_node("Settings")
+	settings.evo_levels = {&"m590":7, &"pistol":3} if host else {&"smg":5, &"pistol":2}
 	net.notice.connect(func(message): print("notice ", message))
 	net.effect.connect(func(event):
 		if event.type == "shot":
@@ -50,13 +52,21 @@ func run() -> void:
 	change_scene_to_file("res://scenes/lobby.tscn")
 	await scene_changed
 	current_scene._modes[1].pressed.emit()
-	current_scene._arenas[1].pressed.emit()
+	current_scene._arenas[0].pressed.emit()
 	current_scene._play.pressed.emit()
 	await process_frame
 	var panel = current_scene._room
 	panel._name_field.text = "Swift" if host else "Comet"
 	if host:
 		panel.find_child("1v1", true, false).pressed.emit()
+		panel.find_child("PRACTICE MODS", true, false).pressed.emit()
+		var mods = panel._mods
+		mods.find_child("rounds_to_win_plus", true, false).pressed.emit()
+		mods.find_child("KIT + MAP", true, false).pressed.emit()
+		mods.find_child("map_id", true, false).pressed.emit()
+		mods.find_child("grenades_plus", true, false).pressed.emit()
+		mods.find_child("unlimited_ammo", true, false).pressed.emit()
+		mods.find_child("APPLY", true, false).pressed.emit()
 		await capture("entry")
 		panel.find_child("CREATE ROOM", true, false).pressed.emit()
 		while net.room.is_empty():
@@ -71,12 +81,48 @@ func run() -> void:
 		panel.find_child("JOIN ROOM", true, false).pressed.emit()
 	while net.room.is_empty() or net.room.players.size() < 2:
 		await process_frame
-	checkpoint("two peers joined a 1v1 Foundry room")
+	var rules: PracticeRules = net.room.rules
+	if rules.blue_size != 1 or rules.red_size != 1 or rules.map_id != 1 or rules.rounds_to_win != 5 or not rules.unlimited_ammo:
+		fail("host mods not shared on create")
+		return
+	checkpoint("two peers joined a 1v1 Foundry room with mods")
 	if host:
 		panel.find_child("SWITCH SIDE", true, false).pressed.emit()
+	else:
+		panel.find_child("VIEW MODS", true, false).pressed.emit()
+		var view = panel._mods
+		var target = view.find_child("rounds_to_win", true, false)
+		if not target is Label or target.text != "5" or view.find_child("APPLY", true, false):
+			fail("guest mod controls are editable")
+			return
+		view.find_child("DONE", true, false).pressed.emit()
 	while int(net.room.players[0].team) != 1:
 		await process_frame
 	checkpoint("changed sides")
+	panel.find_child("READY UP", true, false).pressed.emit()
+	if host:
+		while not net.room.players.all(func(p): return p.ready):
+			await process_frame
+		panel.find_child("PRACTICE MODS", true, false).pressed.emit()
+		var editor = panel._mods
+		editor.find_child("starting_coins_plus", true, false).pressed.emit()
+		editor.find_child("buy_time_plus", true, false).pressed.emit()
+		editor.find_child("round_time_plus", true, false).pressed.emit()
+		editor.find_child("COMBAT", true, false).pressed.emit()
+		editor.find_child("aim_assist", true, false).pressed.emit()
+		editor.find_child("camera_mode", true, false).pressed.emit()
+		editor.find_child("camera_mode", true, false).pressed.emit()
+		editor.find_child("headshot_only", true, false).pressed.emit()
+		editor.find_child("friendly_fire", true, false).pressed.emit()
+		editor.find_child("knock_revive", true, false).pressed.emit()
+		editor.find_child("bot_difficulty", true, false).pressed.emit()
+		editor.find_child("APPLY", true, false).pressed.emit()
+	while net.room.rules.starting_coins != 1500:
+		await process_frame
+	if not panel.find_child("READY UP", true, false):
+		fail("changing mods must reset readiness")
+		return
+	checkpoint("room changes reset readiness")
 	panel.find_child("READY UP", true, false).pressed.emit()
 	if host:
 		while not net.room.players.all(func(p): return p.ready):
@@ -91,6 +137,19 @@ func run() -> void:
 	if mm.rules == null or game.level.blue_spawns[2].x != 13.0:
 		fail("incorrect arena")
 		return
+	var expected := {
+		"blue_size":1, "red_size":1, "map_id":1, "rounds_to_win":5, "starting_coins":1500,
+		"buy_time":20, "round_time":135, "grenades":2, "unlimited_ammo":true, "aim_assist":2,
+		"camera_mode":2, "headshot_only":true, "friendly_fire":true, "knock_revive":false, "bot_difficulty":2,
+	}
+	if mm.rules.to_room_dict() != expected or game.player.rules.to_room_dict() != expected \
+			or mm.player_coins != 1500 or mm.field_gear.grenades != 2 or mm.time_left <= 15 or mm.time_left > 20:
+		fail("host mods missing from the active match")
+		return
+	if mm._remote.size() != 1 or mm._remote.values()[0].avatar._evo_level != (2 if host else 3):
+		fail("remote sidearm skin missing at spawn")
+		return
+	checkpoint("both room and match use the applied mods")
 	var order := &"m590" if host else &"smg"
 	mm.try_buy(order)
 	while game.player.weapons.current().id != order:
@@ -99,7 +158,22 @@ func run() -> void:
 	mm.ready_up()
 	while mm.phase != RoundSimulation.Phase.LIVE:
 		await process_frame
-	checkpoint("live")
+	Input.action_press("view_toggle")
+	await process_frame
+	await process_frame
+	Input.action_release("view_toggle")
+	if not game.player.third_person or game.player.weapons.reserve() != -1 or mm.time_left <= 120 or mm.time_left > 135:
+		fail("live camera lock, unlimited reserve or clock")
+		return
+	for remote in mm._remote.values():
+		if remote.rules.to_room_dict() != expected:
+			fail("remote avatar missing match rules")
+			return
+		if remote.avatar._evo_level != (5 if host else 7) or not remote.avatar._shotgun:
+			fail("remote skin does not match owner's choice")
+			return
+	checkpoint("distinct player finishes visible in Custom")
+	checkpoint("live camera lock, unlimited reserve and custom round clock")
 	if host:
 		var id := int(net.player_id)
 		net._socket.close()
@@ -107,8 +181,11 @@ func run() -> void:
 			await process_frame
 		while not net.online:
 			await process_frame
-		if net.player_id != id or game.player.weapons.current().id != order:
-			fail("reconnection lost seat or loadout")
+		if net.player_id != id or game.player.weapons.current().id != order or net.active_rules().to_room_dict() != expected:
+			fail("reconnection lost seat, mods or loadout")
+			return
+		if mm._remote.values()[0].avatar._evo_level != 5:
+			fail("reconnection lost remote finish")
 			return
 		checkpoint("reconnected to the same seat")
 	else:
@@ -137,11 +214,18 @@ func run() -> void:
 	if game.player.dead or game.player.health != 200 or mm.round_no != 2:
 		fail("round reset")
 		return
-	checkpoint("next round restored 200 HP")
+	if mm.rules.to_room_dict() != expected or mm.field_gear.grenades != 2 or game.player.weapons.reserve() != -1 \
+			or not game.player.third_person or mm.time_left <= 15:
+		fail("round reset lost active mods")
+		return
+	checkpoint("next round restored 200 HP and kept the room mods")
 	await create_timer(0.3).timeout
 	game._lobby()
 	await scene_changed
-	checkpoint("left room for lobby")
+	if net.active_rules().map_id != 0 or net.active_rules().rounds_to_win != 4:
+		fail("room mods changed offline practice")
+		return
+	checkpoint("left room for lobby with offline settings intact")
 	current_scene.queue_free()
 	for voice in root.get_node("SFX").get_children():
 		if voice is AudioStreamPlayer or voice is AudioStreamPlayer3D:

@@ -46,7 +46,12 @@ func _ready() -> void:
 	add_child(other)
 	var foreign := _bot(other, 0, Vector3.ZERO, 0, true)
 	await _frames(4)
-	check(ally.hit_body.collision_layer == 32 and foreign.hit_head.collision_layer == 8, "friendly hit zones follow rule")
+	check(ally.hit_body.collision_layer == 32 and foreign.hit_head.collision_layer == 32 and foe.hit_head.collision_layer == 8,
+		"bot zones keep their team color regardless of friendly fire")
+	check((player.weapons._hit_mask() & ally.hit_body.collision_layer) == 0, "allies excluded by default")
+	player.rules.friendly_fire = true
+	check((player.weapons._hit_mask() & ally.hit_body.collision_layer) != 0, "friendly fire includes allies")
+	player.rules.friendly_fire = false
 	check(foreign.reaction_time > ally.reaction_time and ally.reaction_time > foe.reaction_time, "difficulty adjusts reaction delay")
 	foreign.take_damage(10, Vector3.ZERO, true, foe)
 	check(foreign.health == 200, "cannot damage foreign world")
