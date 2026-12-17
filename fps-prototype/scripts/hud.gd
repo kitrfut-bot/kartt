@@ -11,6 +11,7 @@ signal buy_requested(item_id: StringName)
 signal ready_requested
 
 const UI := preload("res://scripts/game_ui.gd")
+const Layout := preload("res://scripts/touch_layout.gd")
 const Scoreboard := preload("res://scripts/scoreboard.gd")
 const Evo := preload("res://scripts/frost_evo.gd")
 const FrostEffects := preload("res://scripts/frost_effects.gd")
@@ -264,6 +265,20 @@ func _draw_headshot(mark: Control) -> void:
 	mark.draw_circle(c, 3, GOLD)
 	for dir: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 		mark.draw_line(c + dir * 5, c + dir * 11, GOLD, 2)
+
+func _layout_feed() -> void:
+	var edits := Layout.current()
+	var area := Layout.announcement_rect(Layout.FEED, _combat.size, edits)
+	var factor := area.size.x / Layout.FEED_SIZE.x
+	_feed.scale = Vector2.ONE * factor
+	# Grow down from the preview. Keep all five rows visible near screen edges.
+	var extent := _feed.get_combined_minimum_size() * factor
+	var origin := area.position
+	if edits.has(Layout.FEED):
+		origin.x = area.get_center().x - extent.x * 0.5
+		origin.y = area.get_center().y - 17 * factor
+	var margin := Vector2.ONE * 6
+	_feed.position = origin.clamp(margin, (_combat.size - extent - margin).max(margin))
 
 func _feed_line(l: Control) -> void:
 	_feed.add_child(l)
@@ -526,7 +541,12 @@ func _build() -> void:
 	UI.place(_combat, _message, -400, 138, 800, 80, 0.5)
 	_message.modulate.a = 0.0
 	_feed = VBoxContainer.new()
-	UI.place(_combat, _feed, 44, 110, 330, 30)
+	_feed.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	_combat.add_child(_feed)
+	add_to_group(&"kill_feed_views")
+	_feed.minimum_size_changed.connect(_layout_feed)
+	_combat.resized.connect(_layout_feed)
+	_layout_feed()
 	_rescue = UI.panel(Color("121510e0"))
 	UI.place(_combat, _rescue, -218, 90, 436, 64, 0.5, 0.5)
 	_rescue_text = UI.label("", 23, UI.BOLD, UI.PAPER, HORIZONTAL_ALIGNMENT_CENTER)

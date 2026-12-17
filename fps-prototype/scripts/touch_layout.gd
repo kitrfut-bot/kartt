@@ -5,6 +5,9 @@ const PATH := "user://touch_layout.cfg"
 const MIN_SCALE := 0.70
 const MAX_SCALE := 1.50
 # Announcements are editable but must never consume a gameplay tap.
+const FEED := &"kill_feed"
+const FEED_SIZE := Vector2(340, 52)
+const FEED_ORIGIN := Vector2(44, 110)
 const QUATRA := &"quatra"
 const QUATRA_SIZE := Vector2(400, 164)
 const QUATRA_DEFAULT := Vector3(0.5, 0.27, 1.0)
@@ -35,7 +38,7 @@ static func read_file(path: String) -> Dictionary:
 	var cfg := ConfigFile.new()
 	var result := {}
 	if cfg.load(path) == OK:
-		for key: StringName in DEFAULTS.keys() + [QUATRA]:
+		for key: StringName in DEFAULTS.keys() + [QUATRA, FEED]:
 			var value = cfg.get_value("buttons", key, false)
 			if value is Vector3 and value.is_finite():
 				result[key] = value.clamp(Vector3(0, 0, MIN_SCALE), Vector3(1, 1, MAX_SCALE))
@@ -66,12 +69,14 @@ static func clamp_centre(centre: Vector2, size: Vector2, radius: float) -> Vecto
 	var margin := Vector2.ONE * (radius + 6.0 * size.y / 720.0)
 	return centre.clamp(margin, size - margin)
 
-static func quatra_rect(size: Vector2, edits: Dictionary) -> Rect2:
-	var edit: Vector3 = edits.get(QUATRA, QUATRA_DEFAULT)
-	return quatra_bounds(size, size * Vector2(edit.x, edit.y), edit.z)
+static func announcement_rect(key: StringName, size: Vector2, edits: Dictionary) -> Rect2:
+	if key == FEED and not edits.has(FEED):
+		return Rect2(FEED_ORIGIN, FEED_SIZE)
+	var edit: Vector3 = edits.get(key, QUATRA_DEFAULT)
+	return announcement_bounds(key, size, size * Vector2(edit.x, edit.y), edit.z)
 
-static func quatra_bounds(size: Vector2, centre: Vector2, factor: float) -> Rect2:
-	var extent := QUATRA_SIZE * factor * minf(size.y / 720.0, size.x / 1280.0)
+static func announcement_bounds(key: StringName, size: Vector2, centre: Vector2, factor: float) -> Rect2:
+	var extent := FEED_SIZE * factor if key == FEED else QUATRA_SIZE * factor * minf(size.y / 720.0, size.x / 1280.0)
 	var margin := extent * 0.5 + Vector2.ONE * 6.0
 	return Rect2(centre.clamp(margin, size - margin) - extent * 0.5, extent)
 
