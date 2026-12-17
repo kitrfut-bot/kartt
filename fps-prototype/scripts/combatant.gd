@@ -7,6 +7,7 @@ signal revived(helper: Combatant)
 
 const TEAM_BLUE := 0
 const TEAM_RED := 1
+const HIT_LAYERS := [32, 8]  # Blue, Red
 const BLEED_SECONDS := 30.0
 const REVIVE_SECONDS := 5.0
 const REVIVE_RANGE := 2.5
