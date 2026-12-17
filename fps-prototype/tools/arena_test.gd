@@ -14,8 +14,12 @@ func frames(n: int) -> void:
 func _ready() -> void:
 	var arena := preload("res://server/arena.gd").new()
 	add_child(arena)
-	arena.setup({"map":1, "size":2, "bots":true, "players":[
-		{"name":"Alpha", "id":9, "team":0}, {"name":"Echo", "id":12, "team":1}, {"name":"Iris", "id":13, "team":1}]})
+	var rules := PracticeRules.new()
+	rules.map_id = 1
+	rules.blue_size = 2
+	rules.red_size = 2
+	arena.setup(rules, true, [
+		{"name":"Alpha", "id":9, "team":0}, {"name":"Echo", "id":12, "team":1}, {"name":"Iris", "id":13, "team":1}])
 	await frames(4)
 	var a: Player = arena._actors[0]
 	var b: Player = arena._actors[4]

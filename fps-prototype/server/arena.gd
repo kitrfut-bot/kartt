@@ -23,19 +23,15 @@ var _network_clock := 0.0
 var _generation := 0
 var _sent_end := false
 
-func setup(info: Dictionary) -> void:
-	var rules := PracticeRules.new()
-	rules.map_id = int(info.map)
-	_fill = info.bots
+func setup(rules: PracticeRules, fill: bool, players: Array) -> void:
+	_fill = fill
 	var counts := [0, 0]
-	for member in info.players:
+	for member in players:
 		var team := int(member.team)
 		var k := RoundSimulation.actor_id(team, counts[team])
 		counts[team] += 1
 		_peers[int(member.id)] = k
 		_names[k] = member.name
-	rules.blue_size = int(info.size) if info.bots else counts[0]
-	rules.red_size = int(info.size) if info.bots else counts[1]
 	level.map_id = rules.map_id
 	level.simulation_only = true
 	add_child(level)

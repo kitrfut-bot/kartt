@@ -13,7 +13,7 @@ Use a mobile browser. Turn on **Desktop site** if the dashboard hides a setting.
    - **Start Command:** `bash fps-prototype/server/start.sh`
    - **Health Check Path:** `/healthz`
    - Leave **PORT** to Render. No database, API key, or extra service is needed.
-4. Save and deploy. When the service is Live, visit its **HTTPS** address with **/healthz** appended. Expect **OK**. The game connects via secure WebSocket at **/breakline** with subprotocol **breakline-2**. Use matching builds on both phones; opening the socket URL as a regular page is not a test.
+4. Save and deploy. When the service is Live, visit its **HTTPS** address with **/healthz** appended. Expect **OK**. The game connects via secure WebSocket at **/breakline** with subprotocol **breakline-3**. Use matching builds on both phones; opening the socket URL as a regular page is not a test.
 5. If Render assigned a different hostname, unpack the project on the phone, change **SERVER_URL** in **fps-prototype/autoload/net.gd** to the new **wss://** base address (no path), and re-export the game for both players. The server does not need that URL to listen. Open the health page before playing if a [free service has gone idle](https://render.com/docs/free); a cold start may take about a minute.
 
 **For a normal source checkout instead:** extract this ZIP into the repository root, commit the contents including the hidden ignore file, and set Render **Root Directory** to `fps-prototype`, **Build Command** to `bash server/build.sh`, **Start Command** to `bash server/start.sh`. Do not combine the two deployment methods. See [Render Web Services](https://render.com/docs/web-services).
