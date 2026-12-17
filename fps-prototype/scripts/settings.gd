@@ -1,6 +1,20 @@
 extends Node
 
+const Evo := preload("res://scripts/frost_evo.gd")
 var practice := PracticeRules.new()
+var evo_levels := {}
+
+func evo_level(id: StringName) -> int:
+	return evo_levels.get(id, 0)
+
+func equip_evo(id: StringName, level: int) -> void:
+	if id not in Evo.SKINS or level < 0 or level > Evo.EFFECTS.size():
+		return
+	if level == 0:
+		evo_levels.erase(id)
+	else:
+		evo_levels[id] = level
+	save()
 
 signal quality_changed
 signal audio_changed
@@ -34,6 +48,7 @@ func _ready() -> void:
 	update_mute()
 
 func restore(config: ConfigFile) -> void:
+	evo_levels = Evo.clean_levels(config.get_value("player", "evo_levels", {}))
 	var mute_value: Variant = config.get_value("settings", "muted", false)
 	muted = mute_value is bool and mute_value
 	quality = int(_read(config, "quality", quality, 0, PRESETS.size() - 1))
@@ -56,7 +71,7 @@ func _read(config: ConfigFile, key: String, fallback: float, minimum := 0.0, max
 
 func save(path := PATH) -> void:
 	var config := ConfigFile.new()
-	for key in ["muted", "quality", "frame_limit", "music_volume", "effects_volume", "ambience_volume",
+	for key in ["evo_levels", "muted", "quality", "frame_limit", "music_volume", "effects_volume", "ambience_volume",
 			"ui_volume", "voice_volume", "sensitivity", "shake", "fov"]:
 		config.set_value("settings", key, get(key))
 	if config.save(path) != OK:

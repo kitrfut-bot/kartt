@@ -14,6 +14,8 @@ var _actors := {}
 var _empty_slots := {}
 var _fill := false
 var _names := {}
+var _finishes := {}
+var _credit := {}
 var _peers := {}
 var _humans := {}
 var _ready_buy := {}
@@ -23,19 +25,16 @@ var _network_clock := 0.0
 var _generation := 0
 var _sent_end := false
 
-func setup(info: Dictionary) -> void:
-	var rules := PracticeRules.new()
-	rules.map_id = int(info.map)
-	_fill = info.bots
+func setup(rules: PracticeRules, fill: bool, players: Array) -> void:
+	_fill = fill
 	var counts := [0, 0]
-	for member in info.players:
+	for member in players:
 		var team := int(member.team)
 		var k := RoundSimulation.actor_id(team, counts[team])
 		counts[team] += 1
 		_peers[int(member.id)] = k
 		_names[k] = member.name
-	rules.blue_size = int(info.size) if info.bots else counts[0]
-	rules.red_size = int(info.size) if info.bots else counts[1]
+		_finishes[k] = member.get("evo", {})
 	level.map_id = rules.map_id
 	level.simulation_only = true
 	add_child(level)
@@ -45,6 +44,7 @@ func setup(info: Dictionary) -> void:
 func _spawn_round() -> void:
 	_generation += 1
 	_ready_buy.clear()
+	_credit.clear()
 	_actors.clear()
 	_humans.clear()
 	if _round_root:
@@ -101,6 +101,7 @@ func retire(id: int) -> void:
 	_peers.erase(id)
 	_ready_buy.erase(k)
 	_humans.erase(k)
+	_finishes.erase(k)
 	var body: Player = _actors[k]
 	body.dead = true
 	body.health = 0
@@ -184,21 +185,34 @@ func _launched(id: int, origin: Vector3, velocity: Vector3, fuse: float, key: in
 func _blast(id: int, center: Vector3) -> void:
 	effect.emit({"type":"blast", "id":id, "p":_vec(center)})
 
-func _hurt(attacker: Combatant, amount: float, head: bool, down: bool, _source, key: int) -> void:
+func _hurt(attacker: Combatant, amount: float, head: bool, down: bool, source: StringName, key: int) -> void:
 	var by := _key(attacker)
+	var gun := &""
+	if source == &"bullet" and is_instance_valid(attacker):
+		gun = attacker.weapons.current().id if attacker is Player else attacker.weapon_id
+	var level: int = _finishes.get(by, {}).get(gun, 0)
+	# A bleed-out keeps the finish used for the knock, even after switching.
+	if down or not _actors[key].knocked:
+		_credit[key] = {"gun":gun, "evo":level}
 	sim.record_damage(by, key, amount, down)
-	effect.emit({"type":"hit", "key":key, "by":by, "amount":ceili(amount), "head":head, "down":down})
+	effect.emit({"type":"hit", "key":key, "by":by, "amount":ceili(amount), "head":head, "down":down,
+		"gun":gun, "evo":level})
 
 func _revived(helper: Combatant, key: int) -> void:
+	_credit.erase(key)
 	effect.emit({"type":"revived", "key":key, "by":_key(helper)})
 
 func _player_died(killer: Combatant, body: Player, key: int) -> void:
 	_bot_died(body, body.last_head, killer, key)
 
-func _bot_died(_actor: Combatant, head: bool, killer: Combatant, key: int) -> void:
+func _bot_died(actor: Combatant, head: bool, killer: Combatant, key: int) -> void:
 	var by := _key(killer)
 	sim.record_kill(by, key, head)
-	effect.emit({"type":"death", "key":key, "by":by, "head":head})
+	var credit: Dictionary = _credit.get(key, {})
+	var last := not _actors.values().any(func(other):
+		return is_instance_valid(other) and other.team == actor.team and other.is_standing())
+	effect.emit({"type":"death", "key":key, "by":by, "head":head, "last":last,
+		"gun":credit.get("gun", &""), "evo":credit.get("evo", 0)})
 
 static func _key(actor: Combatant) -> int:
 	return actor.get_meta("slot_id", -1) if is_instance_valid(actor) else -1
@@ -220,14 +234,14 @@ func state() -> Dictionary:
 		if _humans.has(k):
 			var c: Human = _humans[k]
 			var w := c.body.weapons
-			row.merge({"ack":c.ack, "pitch":c.body._pitch, "weapon":str(w.current().id), "ads":w.ads_amount,
+			row.merge({"ack":c.ack, "pitch":c.body._pitch, "weapon":str(w.current().id), "evo":_finishes[k].get(w.current().id, 0), "ads":w.ads_amount,
 				"mag":w.mag(), "reserve":w.reserve(), "reload":w._reload_left if w.is_reloading() else 0,
 				"bleed":a.bleed_left, "coins":sim.coins[k], "gear":sim.gear[k], "grenades":c.gear.grenades,
 				"ready":_ready_buy.has(k), "rebuy":sim.rebuy_cost(k), "kills":sim.stat(k, "kills"),
 				"heads":sim.stat(k, "headshots")})
 			for orb in c.gear._orbs:
 				flights.append([orb.id, _vec(orb.point), _vec(orb.travel), orb.remaining])
-		elif a:
+		elif a is Bot:
 			row.weapon = str(a.weapon_id)
 			row.reload = a._reload_left
 		rows.append(row)

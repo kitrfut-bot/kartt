@@ -14,7 +14,6 @@ signal hit_confirmed(killed: bool, head: bool)
 signal traced(end: Vector3)
 signal shot_fired(origin: Vector3, noise_radius: float)
 
-const HIT_MASK := 1 | 8                  ## physics layers: world (1) + enemy hitboxes (4). Ally hitboxes are layer 6, so bullets pass through friends.
 const SWITCH_TIME := 0.30
 const FIRE_BUFFER := 0.12                ## a semi-auto press this early still fires (input-systems)
 const ADS_TIME := 0.14
@@ -61,10 +60,12 @@ var _stride := 0.0
 var _support: Array[Node3D] = []
 var _lights: Array[OmniLight3D] = []
 var _walk_t := 0.0
+var hit_exclusions: Array[RID] = []
 
 @onready var player: Player = owner as Player
 
 func _ready() -> void:
+	hit_exclusions.append(player.get_rid())
 	_rng.randomize()
 	_holder = Node3D.new()
 	_holder.position = HIP_POS
@@ -291,10 +292,13 @@ func _handle_fire() -> void:
 	_cooldown = w.fire_interval
 	_shoot(w)
 
-# The shoulder camera picks the reticle target, never the start of the hit query.
 func _hit_mask() -> int:
-	return 1 | 32 if player.team == Combatant.TEAM_RED else HIT_MASK
+	var mask: int = 1 | Combatant.HIT_LAYERS[1 - player.team]
+	if player.rules.friendly_fire:
+		mask |= Combatant.HIT_LAYERS[player.team]
+	return mask
 
+# The shoulder camera picks the reticle target, never the start of the hit query.
 func _aim_basis(eye: Vector3, reach: float) -> Basis:
 	var view := player.camera_rig.global_transform
 	if not player.third_person:
@@ -302,7 +306,7 @@ func _aim_basis(eye: Vector3, reach: float) -> Basis:
 	var end := view.origin - view.basis.z * (reach + eye.distance_to(view.origin))
 	var query := PhysicsRayQueryParameters3D.create(view.origin, end, _hit_mask())
 	query.collide_with_areas = true
-	query.exclude = [player.get_rid()]
+	query.exclude = hit_exclusions
 	var hit := player.get_world_3d().direct_space_state.intersect_ray(query)
 	var point: Vector3 = hit.get("position", end)
 	if (point - eye).dot(-view.basis.z) <= 0.0:
@@ -328,7 +332,7 @@ func _shoot(w: WeaponData) -> void:
 		var q := PhysicsRayQueryParameters3D.create(origin, end, _hit_mask())
 		q.collide_with_areas = true
 		q.hit_from_inside = true
-		q.exclude = [player.get_rid()]
+		q.exclude = hit_exclusions
 		var hit := space.intersect_ray(q)
 		if not hit.is_empty():
 			var point: Vector3 = hit.position
