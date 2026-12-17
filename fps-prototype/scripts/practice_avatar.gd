@@ -17,11 +17,15 @@ func setup(player: Player) -> void:
 	player.weapons.reload_finished.connect(_finish_reload)
 	player.damaged.connect(func(_amount, _point): flinch())
 	player.died.connect(_on_death)
-	equip(player.weapons.current().model)
+	_equip_current()
 	_process(0.0)
 
+func _equip_current() -> void:
+	var w := _player.weapons.current()
+	equip(w.model, Settings.evo_level(w.id))
+
 func _on_switch(_index: int, _weapon_name: String) -> void:
-	equip(_player.weapons.current().model)
+	_equip_current()
 	_shoot_left = 0.0
 	_kick = 0.0
 	_throw = 1.0
