@@ -26,6 +26,7 @@ var _play: Button
 var _sound: Button
 var _online := false
 var _room: Control
+var _weapons: Control
 var _wash := GradientTexture2D.new()
 var _shade := GradientTexture2D.new()
 
@@ -129,6 +130,9 @@ func _build_menu() -> void:
 	_play.add_theme_stylebox_override("pressed", UI.box(Color("e6981c")))
 	_play.draw.connect(_draw_play)
 	UI.place(d, _play, 0, 522, WIDTH, 86)
+	var weapons := UI.button("WEAPONS", _open_weapons, false, 24, "swap")
+	_glass(weapons)
+	UI.place(_menu, weapons, -380, 30, 188, 62, 1.0)
 	_sound = UI.button("", _mute, false, 29, "speaker")
 	_sound.tooltip_text = "Toggle sound"
 	_update_sound_icon()
@@ -207,6 +211,12 @@ func _mute() -> void:
 func _update_sound_icon() -> void:
 	_sound.icon = UI.icon("muted" if Settings.muted else "speaker")
 
+func _open_weapons() -> void:
+	_weapons = load("res://scripts/weapons.gd").new()
+	_menu.hide()
+	add_child(_weapons)
+	_weapons.tree_exited.connect(_return_from_room)
+
 func _start() -> void:
 	if _online:
 		_room = load("res://scripts/rooms/room_menu.gd").new()
@@ -226,7 +236,9 @@ func _return_from_room() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and _menu and not is_instance_valid(_room):
-		if _options.visible:
+		if is_instance_valid(_weapons):
+			_weapons.queue_free()
+		elif _options.visible:
 			_options.close()
 		elif _setup.visible:
 			_setup.close()
@@ -234,5 +246,8 @@ func _notification(what: int) -> void:
 			get_tree().quit()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _setup.visible and (event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel")):
-		_setup.close()
+	if event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel"):
+		if is_instance_valid(_weapons):
+			_weapons.queue_free()
+		elif _setup.visible:
+			_setup.close()

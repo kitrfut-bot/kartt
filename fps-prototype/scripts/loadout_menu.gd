@@ -53,7 +53,7 @@ func _ready() -> void:
 	UI.place(content, _credit, 884, 4, 116, 62)
 	UI.place(content, UI.button("", pause_pressed.emit, false, 27, "pause"), 1030, 4, 74, 65)
 	UI.place(content, UI.panel(UI.LINE), 0, 88, 1104, 1)
-	if Settings.practice.grenades < 0:
+	if Net.active_rules().grenades < 0:
 		_unlimited.append(&"grenade")
 	_build_catalog(content)
 	_rebuy = UI.button("", _rebuy_loadout, false, 26)
@@ -133,7 +133,7 @@ func _build_preview(content: Control) -> void:
 	var edges := TextureRect.new()
 	edges.texture = gradient
 	UI.place(plate, edges, 0, 0, 624, 396)
-	if Settings.practice.map_id == 1:
+	if Net.active_rules().map_id == 1:
 		var stamp := UI.panel(Color("28291fff"), Color("ad9264"))
 		UI.place(plate, stamp, 407, 27, 191, 56)
 		UI.place(stamp, UI.label("FOUNDRY 01", 26, UI.DISPLAY, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER), 0, 1, 191, 54)
@@ -260,6 +260,7 @@ func _select(index: int) -> void:
 		_camera.look_at_from_position(eye, Vector3.ZERO)
 		_camera.size = 0.48 if inspect else (0.98 if sidearm else 0.54)
 		_model = _grenade_preview() if category == Category.THROWABLES else Art.preview(item.id)
+		Settings.Evo.apply(_model, item.id, Settings.evo_level(item.id))
 		_stage.add_child(_model)
 		_stage.render_target_update_mode = SubViewport.UPDATE_ONCE
 
