@@ -38,3 +38,35 @@ func locked_copy() -> PracticeRules:
 	copy.camera_mode = clampi(camera_mode, 0, 2)
 	copy.map_id = clampi(map_id, 0, 1)
 	return copy
+
+const ROOM_FIELDS := [
+	"blue_size", "red_size", "rounds_to_win", "buy_time", "round_time", "starting_coins",
+	"unlimited_ammo", "grenades", "knock_revive", "friendly_fire", "headshot_only",
+	"bot_difficulty", "aim_assist", "camera_mode", "map_id",
+]
+
+func team_size(team: int) -> int:
+	return blue_size if team == 0 else red_size
+
+func to_room_dict() -> Dictionary:
+	var data := {}
+	for key in ROOM_FIELDS:
+		data[key] = get(key)
+	return data
+
+static func from_room_dict(data: Variant) -> PracticeRules:
+	if not data is Dictionary or data.size() != ROOM_FIELDS.size():
+		return null
+	var rules := PracticeRules.new()
+	for key in ROOM_FIELDS:
+		var value: Variant = data.get(key)
+		if rules.get(key) is bool:
+			if not value is bool:
+				return null
+			rules.set(key, value)
+		else:
+			# JSON decodes integers as floats. Reject fractions before assigning.
+			if not (value is int or value is float) or int(value) != value:
+				return null
+			rules.set(key, int(value))
+	return rules if rules.locked_copy().to_room_dict() == rules.to_room_dict() else null
