@@ -32,7 +32,7 @@ run "practice rules" "ok |FAIL" --headless --fixed-fps 60 --path . res://tools/p
 run "practice menu" "ok |FAIL" --headless --path . --script res://tools/practice_menu_test.gd -- --test-defaults
 run "round simulation" "ok |FAIL" --headless --path . --script res://tools/round_simulation_test.gd
 run "isolated worlds" "ok |FAIL|passed" --headless --fixed-fps 60 --path . res://tools/world_test.tscn -- --test-defaults
-for suite in arena gear shop weapon combat results down assist camera animation options layout map; do
+for suite in arena frost gear shop weapon combat results down assist camera animation options layout map; do
     run "$suite" "ok|OK|FAIL|passed" --headless --fixed-fps 60 --path . "res://tools/${suite}_test.tscn" -- --test-defaults
 done
 run "view flow" "ok|FAIL" --headless --fixed-fps 60 --path . res://tools/view_flow.tscn -- --test-defaults

@@ -2,7 +2,7 @@ extends RefCounted
 ## JSON commands and events; only the server publishes compressed simulation states.
 
 const PATH := "/breakline"
-const PROTOCOL := "breakline-2"
+const PROTOCOL := "breakline-3"
 const PORT := 24771
 const GRACE_MS := 30000
 const LEAVE := 4000
