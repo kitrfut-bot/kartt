@@ -1,13 +1,18 @@
 extends Control
 ## Custom room entry and staging area. No socket is opened by the offline lobby.
 const UI := preload("res://scripts/game_ui.gd")
+const PracticeSetup := preload("res://scripts/practice_setup.gd")
 const GOLD := Color("ffb329")
 const PAPER := Color("ecf5fc")
 const MUTED := Color("98b1c7")
 const TEAM := [Color("6ddafd"), Color("ff8272")]
 const PANEL := Color("122337f2")
-var _map := 0
-var _size := 2
+var _rules := PracticeRules.new()
+var _mods: PracticeSetup
+var _summary: Label
+var _host_title: Label
+var _sizes: Array[Button] = []
+var _bots: Button
 var _fill := false
 var _name_field: LineEdit
 var _code: LineEdit
@@ -17,7 +22,9 @@ var _busy := false
 var _leaving := false
 
 func open(map_id: int) -> void:
-	_map = map_id
+	_rules.map_id = map_id
+	_rules.blue_size = 2
+	_rules.red_size = 2
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	UI.shade(self, Color("060e19db"))
 	UI.place(self, _content, -518, -288, 1036, 562, 0.5, 0.5)
@@ -60,33 +67,69 @@ func _entry() -> void:
 	UI.place(plate, UI.label("CALLSIGN", 22, UI.BOLD, MUTED), 32, 22, 145, 62)
 	_name_field = _field(plate, "Your name", 170, 22, 462, 16)
 	_name_field.text = "Player %03d" % randi_range(1, 999)
-	UI.place(plate, UI.label(PracticeRules.ARENAS[_map].to_upper(), 28, UI.DISPLAY, PAPER, HORIZONTAL_ALIGNMENT_RIGHT), 650, 22, 352, 62)
+	_summary = UI.label("", 24, UI.BOLD, PAPER, HORIZONTAL_ALIGNMENT_RIGHT)
+	UI.place(plate, _summary, 646, 22, 356, 62)
 	UI.place(plate, UI.panel(Color("354d65")), 32, 108, 972, 1)
 	UI.place(plate, UI.panel(Color("354d65")), 518, 140, 1, 282)
-	UI.place(plate, UI.label("HOST A MATCH", 32, UI.DISPLAY, PAPER), 32, 130, 450, 50)
-	var sizes: Array[Button] = []
+	_host_title = UI.label("", 30, UI.DISPLAY, PAPER)
+	UI.place(plate, _host_title, 32, 125, 222, 58)
+	UI.place(plate, UI.button("PRACTICE MODS", _open_mods, false, 22), 261, 125, 220, 58)
+	_sizes.clear()
 	for i in 4:
 		var n := i + 1
-		var choice := UI.button("%dv%d" % [n, n], func():
-			_size = n
-			for slot in sizes.size():
-				UI.decorate(sizes[slot], slot + 1 == n), n == _size)
-		sizes.append(choice)
+		var choice := UI.button("%dv%d" % [n, n], _select_size.bind(n))
+		_sizes.append(choice)
 		UI.place(plate, choice, 32 + i * 115, 200, 104, 62)
-	var bots := UI.button("FILL EMPTY SLOTS     /     OFF", _toggle_fill, false, 22)
-	bots.name = "Bots"
-	UI.place(plate, bots, 32, 274, 449, 55)
+	_bots = UI.button("", _toggle_fill, false, 22)
+	_bots.name = "Bots"
+	UI.place(plate, _bots, 32, 274, 449, 55)
+	_refresh_entry()
 	UI.place(plate, UI.button("CREATE ROOM", _create, true, 30), 32, 354, 449, 74)
 	UI.place(plate, UI.label("JOIN A FRIEND", 32, UI.DISPLAY, PAPER), 554, 130, 450, 50)
 	_code = _field(plate, "Room code", 554, 200, 449, 10)
 	_code.text_submitted.connect(func(_t): _join())
-	UI.place(plate, UI.label("The host chooses the map and team size.", 21, UI.BODY, MUTED), 554, 275, 450, 55)
+	UI.place(plate, UI.label("The host sets the map, teams and mods.", 21, UI.BODY, MUTED), 554, 275, 450, 55)
 	UI.place(plate, UI.button("JOIN ROOM", _join, false, 30), 554, 354, 449, 74)
+
+func _refresh_entry() -> void:
+	_summary.text = "%s    /    FIRST TO %d" % [PracticeRules.ARENAS[_rules.map_id].to_upper(), _rules.rounds_to_win]
+	_host_title.text = "HOST   /   %dv%d" % [_rules.blue_size, _rules.red_size]
+	for i in _sizes.size():
+		UI.decorate(_sizes[i], _rules.blue_size == i + 1 and _rules.red_size == i + 1)
+	_bots.text = "FILL EMPTY SLOTS     /     " + ("ON" if _fill else "OFF")
+
+func _select_size(count: int) -> void:
+	_rules.blue_size = count
+	_rules.red_size = count
+	_refresh_entry()
 
 func _toggle_fill() -> void:
 	_fill = not _fill
-	var button: Button = _content.find_child("Bots", true, false)
-	button.text = "FILL EMPTY SLOTS     /     " + ("ON" if _fill else "OFF")
+	_refresh_entry()
+
+func _open_mods() -> void:
+	if _busy or _mods:
+		return
+	var guest: bool = not Net.room.is_empty() and Net.room.host != Net.player_id
+	_mods = PracticeSetup.new(_rules, guest)
+	add_child(_mods)
+	_mods.mods_applied.connect(_apply_mods)
+	_mods.closed.connect(_close_mods)
+	_status.hide()
+	_mods.open(_content, _fill)
+
+func _close_mods() -> void:
+	_mods.queue_free()
+	_mods = null
+	_status.show()
+
+func _apply_mods(rules: PracticeRules, fill: bool) -> void:
+	if Net.room.is_empty():
+		_rules = rules
+		_fill = fill
+		_refresh_entry()
+	else:
+		Net.apply_mods(rules, fill)
 
 func _connectable() -> bool:
 	if _busy:
@@ -100,7 +143,7 @@ func _connectable() -> bool:
 
 func _create() -> void:
 	if _connectable():
-		Net.create_room(_name_field.text.strip_edges(), _map, _size, _fill)
+		Net.create_room(_name_field.text.strip_edges(), _rules, _fill)
 
 func _join() -> void:
 	if _code.text.strip_edges().is_empty():
@@ -117,9 +160,13 @@ func _room(room: Dictionary) -> void:
 	var own := 0
 	var ready := false
 	var can_start := true
-	_map = int(room.map)
-	_size = int(room.size)
-	_header("ROOM   /   " + str(room.code), "%s      •      %dv%d" % [PracticeRules.ARENAS[_map].to_upper(), _size, _size])
+	var changed: bool = _rules.to_room_dict() != room.rules.to_room_dict() or _fill != room.bots
+	if _mods and (changed or _mods.read_only == host):
+		_mods.close()
+	_rules = room.rules
+	_fill = room.bots
+	_header("ROOM   /   " + str(room.code), "%s    /    %dv%d    /    FIRST TO %d" % [
+		PracticeRules.ARENAS[_rules.map_id].to_upper(), _rules.blue_size, _rules.red_size, _rules.rounds_to_win])
 	for player in room.players:
 		if int(player.id) == Net.player_id:
 			own = int(player.team)
@@ -146,21 +193,24 @@ func _room(room: Dictionary) -> void:
 			var tint := Color("72e5ad") if state == "READY" else MUTED
 			UI.place(plate, UI.label(state, 19, UI.BOLD, tint, HORIZONTAL_ALIGNMENT_RIGHT), 338, 88 + count * 56, 146, 50)
 			count += 1
-		if not room.bots and count < _size:
+		var capacity := _rules.team_size(side)
+		if not room.bots and count < capacity:
 			can_start = false
-		for i in range(count, _size):
+		for i in range(count, capacity):
 			UI.place(plate, UI.label("BOT   /   AUTO FILL" if room.bots else "+   OPEN SLOT", 21, UI.BOLD, MUTED), 24, 88 + i * 56, 350, 50)
-	UI.place(_content, UI.button("LEAVE", _back), 0, 457, 240, 84)
+	UI.place(_content, UI.button("LEAVE", _back), 0, 457, 154, 84)
+	UI.place(_content, UI.button("PRACTICE MODS" if host else "VIEW MODS", _open_mods, false, 24), 172, 457, 268, 84)
 	UI.place(_content, UI.button("UNREADY" if ready else "READY UP", Net.ready_up.bind(not ready), not ready, 29), 458, 457, 272, 84)
 	var start := UI.button("START MATCH" if host else "HOST STARTS", Net.start_match, host and can_start, 29)
 	start.disabled = not host or not can_start
 	UI.place(_content, start, 748, 457, 288, 84)
-	if not can_start:
+	if changed:
+		_status.text = "Room settings updated. Review the mods and ready up."
+	elif not can_start:
 		_status.text = "Share the room code. Fill both teams and ready up."
 
-func _play(info: Dictionary) -> void:
+func _play(_info: Dictionary) -> void:
 	_leaving = true
-	Settings.practice.map_id = int(info.map)
 	SFX.set_menu(false)
 	get_tree().change_scene_to_file("res://scenes/online.tscn")
 
@@ -170,10 +220,15 @@ func _notice(message: String) -> void:
 
 func _closed() -> void:
 	if not _leaving:
+		if _mods:
+			_mods.close()
 		_entry()
 		_status.text = "Disconnected. Create a room or join again."
 
 func _back() -> void:
+	if _mods:
+		_mods.close()
+		return
 	_leaving = true
 	Net.leave_room()
 	queue_free()
