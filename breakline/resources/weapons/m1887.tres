@@ -1,0 +1,20 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/weapon.gd" id="1_spec"]
+
+[resource]
+script = ExtResource("1_spec")
+id = "m1887"
+title = "M1887"
+price = 2400
+cost = 1100
+damage = 15
+pellets = 9
+head_multiplier = 1.65
+interval = 0.32
+reload_time = 1.55
+magazine = 2
+reserve = 20
+spread = 0.06
+recoil = 0.056
+distance = 35.0

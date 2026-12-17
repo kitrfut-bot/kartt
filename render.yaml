@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: breakline-kartt-61c4107
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: breakline
+    buildCommand: bash server/build.sh
+    startCommand: bash server/start.sh
+    healthCheckPath: /healthz
+    autoDeployTrigger: off
+    envVars:
+      - key: MAX_MATCHES
+        value: "2"

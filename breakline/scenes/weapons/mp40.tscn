@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/prop.gd" id="1_body"]
+[ext_resource type="Resource" path="res://resources/weapons/mp40.tres" id="2_stats"]
+
+[node name="MP40" type="Node3D"]
+script = ExtResource("1_body")
+spec = ExtResource("2_stats")
+paint = Color(0.2745, 0.8667, 0.7725, 1)
+reach = 0.443
+support = Vector3(0, 0.009, -0.256)
