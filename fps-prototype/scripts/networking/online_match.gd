@@ -27,11 +27,12 @@ func start_match() -> void:
 	Net.effect.connect(_effect)
 	Net.notice.connect(_notice)
 	Net.closed.connect(_closed)
-	sim.start(PracticeRules.new())
+	sim.start(Net.match_info.rules)
 	sim.phase = Phase.IDLE
 	field_gear.replica = true
 	_player.frozen = true
 	_player.rules = rules
+	_player.configure_view()
 	_hud.online_controls()
 	_hud.show_message("SYNCHRONIZING", 3)
 
@@ -133,6 +134,7 @@ func _snapshot(data: Dictionary) -> void:
 		if not _remote.has(key):
 			var proxy := BOT_SCENE.instantiate()
 			proxy.set_script(Remote)
+			proxy.rules = rules
 			_bots_root.add_child(proxy)
 			proxy.setup(key, side, row.name, side == _side)
 			_remote[key] = proxy
