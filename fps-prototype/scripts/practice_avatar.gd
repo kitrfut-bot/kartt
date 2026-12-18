@@ -51,7 +51,7 @@ func _on_death(_killer: Combatant) -> void:
 func _process(delta: float) -> void:
 	if not _player:
 		return
-	visible = _player.third_person
+	visible = _player.third_person and not _player.shoulder_blocked
 	if _player.dead:
 		_fall_time = minf(1.0, _fall_time + delta / 0.4)
 		var fall := -PI * 0.5 if _fall_start.origin.z > 0.0 else PI * 0.5
@@ -60,14 +60,20 @@ func _process(delta: float) -> void:
 		return
 	crawling = _player.knocked
 	reviving = is_instance_valid(_player.revive_target)
+	unarmed = _player.weapons.unarmed
+	heal_progress = _player.heal_progress
+	turn_rate = _player.look_velocity.x
 	transform = PRONE if crawling else Transform3D.IDENTITY
 	_shoot_left = maxf(0.0, _shoot_left - delta)
-	if _reload_duration > 0.0 and not crawling and not reviving:
+	if crawling or reviving or unarmed or _player.healing:
+		_finish_reload()
+	elif _reload_duration > 0.0:
 		reload_progress = minf(1.0, reload_progress + delta / _reload_duration)
 	if not visible:
 		_shot_age = 1.0
 		_aim = 0.0
 		_revive = 0.0
+		_turn = 0.0
 		_travel = Vector3.ZERO
 		_kick = 0.0
 		_hit = 0.0

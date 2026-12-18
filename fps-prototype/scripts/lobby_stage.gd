@@ -1,16 +1,30 @@
 extends TextureRect
 
+const Art := preload("res://scripts/viewmodel_art.gd")
+const Gloves := preload("res://scripts/viewmodel_gloves.gd")
+const INSPECT_PERIOD := 5.0
+
 # The model's vertex colours contain the baked lighting, including the visor reflection.
 const FINISH := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 uniform bool scarf;
+uniform bool bent;
+uniform vec3 elbow;
+uniform mat3 sleeve;
+varying float arm_y;
 void vertex() {
+	arm_y = VERTEX.y;
+	if (bent) {
+		float weight = 1.0 - smoothstep(-2.97, -2.15, arm_y);
+		VERTEX = mix(VERTEX, elbow + sleeve * (VERTEX - elbow), weight);
+	}
 	if (scarf) {
 		VERTEX.y += 0.024 * VERTEX.x * sin(TIME * 3.5 - VERTEX.x * 2.4);
 	}
 }
 void fragment() {
+	if (bent && arm_y < -4.13) { discard; }
 	ALBEDO = COLOR.rgb;
 }
 """
@@ -19,10 +33,15 @@ void fragment() {
 @onready var _actor: Node3D = $Portrait/Operator
 @onready var _head: Node3D = $Portrait/Operator/Head
 @onready var _scarf: MeshInstance3D = $Portrait/Operator/Ribbon
-@onready var _left: Node3D = $Portrait/Operator/Left
-@onready var _right: Node3D = $Portrait/Operator/Right
+@onready var _left: MeshInstance3D = $Portrait/Operator/Left
+@onready var _right: MeshInstance3D = $Portrait/Operator/Right
 
 var _time := 0.0
+var _gun: MeshInstance3D
+var _id := &""
+var _level := 0
+var _reach := Vector3.ZERO
+var _grip := Vector3.ZERO
 
 func _ready() -> void:
 	if "--server" in OS.get_cmdline_user_args() or OS.has_feature("dedicated_server"):
@@ -36,12 +55,66 @@ func _ready() -> void:
 		part.material_override = finish
 	_scarf.material_override = finish.duplicate()
 	_scarf.material_override.set_shader_parameter(&"scarf", true)
+	for arm in [_left, _right]:
+		arm.material_override = finish.duplicate()
 	Settings.quality_changed.connect(_quality)
 	_quality()
 
 func _quality() -> void:
 	_portrait.size = Vector2i(Vector2(960, 720) * Settings.SCALES[Settings.quality])
 	_portrait.msaa_3d = Viewport.MSAA_2X if Settings.quality >= 2 else Viewport.MSAA_DISABLED
+
+func show_weapon(id: StringName, level: int) -> void:
+	if id == _id and level == _level:
+		return
+	if _gun:
+		_gun.hide()
+		_gun.queue_free()
+		_gun = null
+	_id = id
+	_level = level
+	_time = 0.0
+	for arm in [_left, _right]:
+		arm.material_override.set_shader_parameter("bent", id != &"")
+	if id == &"":
+		return
+	_gun = Art.body(id)
+	Settings.Evo.apply(_gun, id, level)
+	_actor.add_child(_gun)
+	var grip := Gloves.glove(&"right", true)
+	grip.position.z = 0.03 if id == &"pistol" else (0.02 if id == &"smg" else 0.0)
+	var support := Gloves.glove(&"compact" if id == &"pistol" else &"left", true)
+	support.position = WeaponController.HAND_OFFSETS.get(id, Vector3.ZERO)
+	_gun.add_child(grip)
+	_gun.add_child(support)
+	_grip = grip.position + Vector3(0.07, -0.13, -0.036)
+	_reach = support.position + Vector3(-0.13, -0.13, -0.405)
+	_pose_gun(0.0, 0.0)
+
+# Pivot each baked sleeve at its elbow so the gloves stay planted on the moving gun.
+func _bend(arm: MeshInstance3D, elbow: Vector3, cuff: Vector3, target: Vector3) -> void:
+	var rest := cuff - elbow
+	var reach := arm.transform.affine_inverse() * target - elbow
+	var axis := rest.normalized()
+	var basis := Basis(Quaternion(axis, reach.normalized()))
+	var scale_along := reach.length() / rest.length() - 1.0
+	basis = basis * Basis(Vector3.RIGHT + axis * axis.x * scale_along,
+			Vector3.UP + axis * axis.y * scale_along, Vector3.BACK + axis * axis.z * scale_along)
+	arm.material_override.set_shader_parameter("elbow", elbow)
+	arm.material_override.set_shader_parameter("sleeve", basis)
+
+func _pose_gun(inspect: float, breath: float) -> void:
+	var tilt := 0.24 + 0.22 * inspect + breath * 0.013
+	var turn := -PI / 2 + 0.09 - 0.18 * inspect
+	var pose := Basis(Vector3.BACK, tilt) * Basis(Vector3.UP, turn) * Basis(Vector3.FORWARD, -0.17 - inspect * 0.42)
+	var scale_factor := 4.20 if _id == &"sniper" else (5.10 if _id == &"rifle" else 5.65)
+	var pivot := Vector3(-0.24, -4.43 + 0.34 * inspect + breath * 0.047, 2.52)
+	var center := Vector3(0, 0, -0.19 if _id == &"pistol" else -0.345)
+	_gun.basis = pose.scaled(Vector3.ONE * scale_factor)
+	_gun.position = pivot - _gun.basis * center
+	_bend(_left, Vector3(-0.29, -2.62, 0.18), Vector3(-0.75, -4.09, 0.87), _gun.transform * _grip)
+	_bend(_right, Vector3(0.42, -2.62, 0.35), Vector3(0.35, -4.09, 0.87), _gun.transform * _reach)
+	Settings.Evo.recharge(_gun, inspect)
 
 func _process(delta: float) -> void:
 	_time += delta
@@ -53,6 +126,12 @@ func _process(delta: float) -> void:
 	_head.rotation.z = cos(_time * 0.72) * 0.037
 	_left.rotation.z = breath * -0.012
 	_right.rotation.z = breath * 0.018
+	if _gun:
+		var phase := fposmod(_time, INSPECT_PERIOD)
+		var inspect := smoothstep(0.0, 0.60, phase) * (1.0 - smoothstep(0.92, 1.65, phase))
+		_head.rotation.x += inspect * 0.21
+		_head.rotation.y -= inspect * 0.16
+		_pose_gun(inspect, breath)
 	_scarf.rotation.z = sin(_time * 2.5) * 0.042 + sin(_time * 4.8) * 0.024
 	queue_redraw()
 
