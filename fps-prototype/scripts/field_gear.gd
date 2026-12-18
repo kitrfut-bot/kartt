@@ -56,6 +56,8 @@ func setup(actor: Combatant, server_only := false) -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	_actor = actor
 	_query.collision_mask = WORLD
+	if actor is Player:
+		actor.field_gear = self
 	if not server_only and actor is Player:
 		_player = actor
 		_view = View.new()
@@ -78,6 +80,7 @@ func add_charge(item: StringName) -> void:
 
 func _can_throw() -> bool:
 	return (active and is_instance_valid(_actor) and _actor.is_standing()
+		and not (_actor is Player and _actor.healing)
 		and not _actor.frozen and not is_instance_valid(_actor.revive_target))
 
 func begin_cook() -> bool:
@@ -86,6 +89,8 @@ func begin_cook() -> bool:
 	cooking = true
 	cook_left = FUSE
 	_preview_wait = 0.0
+	if _actor is Player:
+		_actor.weapons.interrupt()
 	if _view:
 		_view.begin()
 	return true

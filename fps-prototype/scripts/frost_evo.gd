@@ -3,13 +3,13 @@ extends RefCounted
 
 const Finish := preload("res://scripts/frost_finish.gd")
 const SKINS := {
-	&"rifle": ["Glacier Fang", Color("62eaff")],
-	&"smg": ["Aurora Pulse", Color("63ffd5")],
-	&"sniper": ["Midnight Crown", Color("b6a0ff")],
-	&"m590": ["Blizzard Howl", Color("81baff")],
-	&"m1887": ["Solstice Ember", Color("ffc37b")],
-	&"mag7": ["Polar Bloom", Color("ffa5de")],
-	&"pistol": ["Diamond Dust", Color("bcf8ff")],
+	&"rifle": ["Lightning", Color("62eaff")],
+	&"smg": ["Soundwave", Color("63ffd5")],
+	&"sniper": ["Eclipse", Color("b6a0ff")],
+	&"m590": ["Eruption", Color("81baff")],
+	&"m1887": ["Firebird", Color("ffc37b")],
+	&"mag7": ["Lotus", Color("ffa5de")],
+	&"pistol": ["Prism", Color("bcf8ff")],
 }
 const EFFECTS := [&"finish", &"switch", &"spread", &"hit", &"feed", &"confirm", &"quatra"]
 const TITLES := ["Ice finish", "Switch effect", "Bullet spread", "Hit effect", "Kill feed", "Kill confirm", "Quatra"]
@@ -18,13 +18,19 @@ const DETAILS := [
 	"Draw your gun in a sweep of frost.",
 	"An ice burst follows each shot.",
 	"Frost shards mark confirmed hits.",
-	"Your eliminations light up the feed.",
-	"A frozen emblem confirms each kill.",
-	"A frozen crown for your final shot.",
+	"Animated kill feed.",
+	"Elimination medal.",
+	"Final takedown.",
 ]
 
 static func accent(id: StringName) -> Color:
 	return SKINS[id][1]
+
+static func signature(id: StringName) -> String:
+	return SKINS[id][0]
+
+static func effect_color(id: StringName) -> Color:
+	return Color("ff6640") if id == &"m590" else accent(id)
 
 static func unlocked(level: int, effect: StringName) -> bool:
 	var index := EFFECTS.find(effect)
