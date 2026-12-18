@@ -4,16 +4,20 @@ extends "res://scripts/viewmodel_mesh.gd"
 
 static var _hands: Dictionary[StringName, ArrayMesh] = {}
 
-static func glove(kind: StringName) -> MeshInstance3D:
-	if not _hands.has(kind):
+var _short_cuff := false
+
+static func glove(kind: StringName, short_cuff := false) -> MeshInstance3D:
+	var key := StringName(str(kind) + "_cuff") if short_cuff else kind
+	if not _hands.has(key):
 		var painter := new()
+		painter._short_cuff = short_cuff
 		if kind == &"right":
 			painter._right()
 		else:
 			painter._left(kind == &"compact")
-		_hands[kind] = painter.bake()
+		_hands[key] = painter.bake()
 	var result := MeshInstance3D.new()
-	result.mesh = _hands[kind]
+	result.mesh = _hands[key]
 	result.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return result
 
@@ -30,6 +34,9 @@ func _sleeve(wrist: Vector3, elbow: Vector3) -> void:
 		var across := side.rotated(axis, angle) * 0.34
 		var p := wrist + axis * 6.76 + up * 6.4
 		rod(p - across, p + across, 0.074, 0.074, THREAD, 5)
+
+	if _short_cuff:
+		return
 
 	# Off-axis folds break up the silhouette at the bunched cotton cuff.
 	var last := PackedVector3Array()
