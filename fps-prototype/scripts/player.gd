@@ -11,6 +11,7 @@ signal armor_changed(current: float, maximum: float)
 
 const MAX_PITCH := deg_to_rad(85.0)
 const MAX_PUNCH := deg_to_rad(9.0)
+const HEAL_TIME := 3.0
 
 @export_group("Look")
 @export var mouse_sensitivity := 0.0022      ## radians per pixel
@@ -22,7 +23,7 @@ const MAX_PUNCH := deg_to_rad(9.0)
 @export var walk_speed := 4.4
 @export var sprint_speed := 6.8
 @export var ads_speed_mult := 0.6
-@export var ground_accel := 55.0
+@export var ground_accel := 40.0
 @export var air_accel := 14.0
 @export var gravity := 24.0
 @export var jump_velocity := 7.6
@@ -40,14 +41,28 @@ var replica := false
 var command: Dictionary = {}
 var third_person := false
 var shoulder_side := 1.0
+var shoulder_blocked := false
 var _prefer_third := false
+var _match_third := true
 var _shoulder_blend := 1.0
+var _boom_length := 0.0
+var _sprint_blend := 0.0
 var _camera_sweep := PhysicsShapeQueryParameters3D.new()
 var _camera_sphere := SphereShape3D.new()
 var _hidden_teammate: Node3D
 var _assist := preload("res://scripts/aim_help.gd").new()
 
 var max_armor := Catalog.ARMOR_POINTS
+var medkits := 1
+var heal_progress := 0.0:
+	set(value):
+		var starting := heal_progress == 0.0 and value > 0.0
+		heal_progress = value
+		if starting:
+			weapons.interrupt()
+var healing: bool:
+	get: return heal_progress > 0.0
+var field_gear: FieldGear
 var dead := false
 var spectate_target: Node3D = null           ## while dead, the camera rides along with this teammate
 var sprinting := false
@@ -88,7 +103,8 @@ func _ready() -> void:
 	health_changed.emit(health, max_health)
 
 func configure_view() -> void:
-	_prefer_third = rules.camera_mode == 2
+	# Only the local match camera needs an offset. Server inputs already contain the aim ray.
+	_prefer_third = not network_driven and (rules.camera_mode == 2 or (rules.camera_mode == 0 and in_match and _match_third))
 	shoulder_side = 1.0
 	_shoulder_blend = shoulder_side
 	_update_camera(0.0)
@@ -99,6 +115,8 @@ func is_alive() -> bool:
 ## Fresh round: full health, no armor, pistol only, frozen until the round goes live.
 func reset_for_round(pos: Vector3, yaw: float) -> void:
 	dead = false
+	medkits = 1
+	heal_progress = 0.0
 	_clear_knock()
 	_jump_buffer = 0.0
 	sprinting = false
@@ -153,6 +171,7 @@ func _apply_look(d: Vector2, assisted := false) -> void:
 func _process(delta: float) -> void:
 	if rules.camera_mode == 0 and Input.is_action_just_pressed("view_toggle"):
 		_prefer_third = not _prefer_third
+		_match_third = _prefer_third
 	if _prefer_third and Input.is_action_just_pressed("shoulder"):
 		shoulder_side *= -1.0
 	if not dead:
@@ -187,8 +206,12 @@ func add_trauma(amount: float) -> void:
 	trauma = clampf(trauma + amount, 0.0, 1.0)
 
 func _shoulder_position(eye: Vector3, look: Basis, delta: float) -> Vector3:
-	_shoulder_blend = move_toward(_shoulder_blend, shoulder_side, delta * 12.0)
-	var offset := Vector3(0.78 * _shoulder_blend, 0.31, lerpf(2.65, 1.45, weapons.ads_amount))
+	_shoulder_blend = move_toward(_shoulder_blend, shoulder_side, delta * 10.0)
+	var side := 2.0 * smoothstep(-1.0, 1.0, _shoulder_blend) - 1.0
+	var aim := smoothstep(0.0, 1.0, weapons.ads_amount)
+	var reach := lerpf(1.76 + 0.32 * _sprint_blend, 1.22, aim)
+	var offset := Vector3(lerpf(0.72, 0.50, aim) * side,
+			lerpf(0.11, 0.06, aim) + 0.30 * (1.0 - side * side), reach)
 	# Enclose the near-plane corners, including bob and shake on wide displays.
 	var size := camera.get_viewport().get_visible_rect().size
 	var half_height := camera.near * tan(deg_to_rad(maxf(base_fov + 5.0, camera.fov)) * 0.5)
@@ -199,21 +222,29 @@ func _shoulder_position(eye: Vector3, look: Basis, delta: float) -> Vector3:
 	_camera_sweep.motion = look * offset
 	var space := get_world_3d().direct_space_state
 	var safe := space.cast_motion(_camera_sweep)[0]
-	var position_safe := eye + _camera_sweep.motion * safe
 	if safe < 1.0:
 		# Against a rear wall keep the shoulder clear of the reticle, if the side is open.
 		offset.z *= safe
 		_camera_sweep.motion = look * offset
-		if space.cast_motion(_camera_sweep)[0] == 1.0:
-			return eye + _camera_sweep.motion
-	return position_safe
+		if space.cast_motion(_camera_sweep)[0] < 1.0:
+			offset.x *= safe
+			offset.y *= safe
+			shoulder_blocked = absf(offset.x) < 0.35
+	# Retract instantly, then ease outward only along the swept, unobstructed segment.
+	if delta > 0.0 and _boom_length < offset.z:
+		offset *= lerpf(_boom_length / offset.z, 1.0, 1.0 - exp(-14.0 * delta))
+	_boom_length = offset.z
+	return eye + look * offset
 
 func _update_camera(delta: float) -> void:
-	var pos := get_global_transform_interpolated().origin + Vector3(0.0, (0.62 if knocked else eye_height) - _land_dip, 0.0)
-	var look := Basis.from_euler(Vector3(_pitch + _punch.x, _yaw + _punch.y, 0.0), EULER_ORDER_YXZ)
 	var scoped := is_standing() and weapons.scope_amount() > 0.6
 	third_person = _prefer_third and not scoped
-	weapons.visible = is_standing() and not third_person and not scoped
+	shoulder_blocked = false
+	weapons.visible = is_standing() and not third_person and not scoped and not weapons.unarmed and not healing
+	_sprint_blend = move_toward(_sprint_blend, 1.0 if sprinting else 0.0, delta * 5.0)
+	var dip := _land_dip * (0.4 if third_person else 1.0)
+	var pos := get_global_transform_interpolated().origin + Vector3.UP * ((0.62 if knocked else eye_height) - dip)
+	var look := Basis.from_euler(Vector3(_pitch + _punch.x, _yaw + _punch.y, 0.0), EULER_ORDER_YXZ)
 	var hide_model: Node3D
 	if dead and is_instance_valid(spectate_target):
 		# Spectating: ride along with a living teammate's head, looking where they look.
@@ -228,9 +259,11 @@ func _update_camera(delta: float) -> void:
 		_hidden_teammate.hide()
 	if third_person:
 		pos = _shoulder_position(pos, look, delta)
+	else:
+		_boom_length = 1.76
 	camera_rig.global_transform = Transform3D(look, pos)
 
-	var shake := trauma * trauma * shake_strength
+	var shake := trauma * trauma * shake_strength * (0.55 if third_person else 1.0)
 	_shake_t += delta * 28.0
 	var rot := Vector3(sin(_shake_t * 1.7), sin(_shake_t * 2.3 + 1.0), sin(_shake_t * 1.3 + 2.0))
 	camera.rotation = Vector3(rot.x * 0.022, rot.y * 0.022, rot.z * 0.03) * shake
@@ -240,10 +273,10 @@ func _update_camera(delta: float) -> void:
 	if head_bob and is_on_floor() and hs > 0.5 and not dead:
 		_bob_t += hs * delta * 1.9
 		var amp := (1.0 - weapons.ads_amount * 0.85) * clampf(hs / walk_speed, 0.0, 1.5)
-		bob = Vector3(cos(_bob_t * 0.5) * 0.010, sin(_bob_t) * 0.014, 0.0) * amp
+		bob = Vector3(cos(_bob_t * 0.5) * 0.010, sin(_bob_t) * 0.014, 0.0) * amp * (0.28 if third_person else 1.0)
 	camera.position = bob + Vector3(rot.y, rot.x, 0.0) * 0.012 * shake
 
-	var hip_fov := base_fov + (5.0 if sprinting else 0.0)
+	var hip_fov := base_fov + _sprint_blend * (3.5 if third_person else 5.0)
 	var target_fov := lerpf(hip_fov, weapons.current().ads_fov, weapons.ads_amount)
 	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-12.0 * delta))
 
@@ -263,6 +296,7 @@ func _physics_process(delta: float) -> void:
 			_tick_revive(ally, delta)
 		else:
 			_cancel_revive()
+		_tick_medkit(delta)
 	var input := Vector2.ZERO
 	if not dead and not frozen and revive_target == null:
 		input = command.move if network_driven else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -272,6 +306,8 @@ func _physics_process(delta: float) -> void:
 	sprinting = wants_sprint and not weapons.is_aiming() and not weapons.is_fire_held()
 	var speed := sprint_speed if sprinting else walk_speed
 	speed = CRAWL_SPEED if knocked else speed * lerpf(1.0, ads_speed_mult, weapons.ads_amount)
+	if not knocked and not sprinting:
+		speed *= 1.0 - 0.10 * absf(input.x) - 0.16 * maxf(input.y, 0.0)
 
 	var on_floor := is_on_floor()
 	var accel := ground_accel if on_floor else (air_accel if wish != Vector3.ZERO else 2.0)
@@ -313,7 +349,21 @@ func _physics_process(delta: float) -> void:
 
 # ------------------------------------------------------------------ health
 
+func _tick_medkit(delta: float) -> void:
+	if frozen or not is_standing() or is_instance_valid(revive_target) or health >= max_health or medkits == 0 \
+			or (is_instance_valid(field_gear) and field_gear.cooking):
+		heal_progress = 0.0
+		return
+	if not healing and not pressed("medkit"):
+		return
+	heal_progress = minf(1.0, heal_progress + delta / HEAL_TIME)
+	if is_equal_approx(heal_progress, 1.0):
+		heal_progress = 0.0
+		medkits -= 1
+		heal(max_health)
+
 func _on_damage_received(amount: float, point: Vector3, _attacker: Combatant, down: bool) -> void:
+	heal_progress = 0.0
 	if down:
 		sprinting = false
 		weapons.visible = false
@@ -325,10 +375,12 @@ func _on_damage_received(amount: float, point: Vector3, _attacker: Combatant, do
 	SFX.play(&"player_hurt", -4.0)
 
 func _on_revived() -> void:
+	heal_progress = 0.0
 	_update_camera(0.0)
 	health_changed.emit(health, max_health)
 
 func _die(_headshot: bool, killer: Combatant) -> void:
+	heal_progress = 0.0
 	dead = true
 	weapons.visible = false
 	health_changed.emit(health, max_health)
