@@ -29,10 +29,10 @@ func _ticks(n: int) -> void:
 	for i in n:
 		await get_tree().physics_frame
 
-func _tap() -> void:
-	Input.action_press(&"grenade")
+func _tap(action := &"grenade") -> void:
+	Input.action_press(action)
 	await _ticks(2)
-	Input.action_release(&"grenade")
+	Input.action_release(action)
 	await _ticks(2)
 
 func _box(point: Vector3, size: Vector3) -> void:
@@ -72,11 +72,86 @@ func _ready() -> void:
 	await _ticks(2)
 	check(not gear.cooking and gear.grenades == 1 and player.weapons.is_processing(), "death cancels a held throw")
 	player.dead = false
+	await _test_hands()
+	await _test_medkit()
 	await _test_throw()
 	await _test_damage()
 	await _test_replication()
 	await _test_overcook()
 	get_tree().quit(1 if failures else 0)
+
+func _test_hands() -> void:
+	var w := player.weapons
+	w.set_loadout(Catalog.weapon(&"rifle"))
+	await _tap(&"fire")
+	var mag := w.mag()
+	await _tap(&"reload")
+	check(w.is_reloading(), "reload starts before holstering")
+	await _tap(&"fists")
+	await _ticks(18)
+	check(w.unarmed and w.selected_slot() == 2 and w.current().id == &"rifle" and not w.is_reloading(),
+		"fists cancel reload without losing the current gun")
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	await _ticks(3)
+	check(not player.sprinting and player.velocity.z < 0.0, "fists allow walking but not sprinting")
+	Input.action_release("sprint")
+	Input.action_release("move_forward")
+	Input.action_press("aim")
+	Input.action_press("fire")
+	await _tap(&"reload")
+	await _ticks(12)
+	Input.action_release("aim")
+	Input.action_release("fire")
+	check(w.mag() == mag and w.ads_amount == 0.0 and not w.is_reloading(), "fists prevent shooting, aiming and reloading")
+	await _tap(&"weapon_2")
+	await _ticks(18)
+	check(not w.unarmed and w.current().id == &"pistol", "direct slot draws the pistol from fists")
+	await _tap(&"weapon_1")
+	await _ticks(18)
+	check(w.current().id == &"rifle" and w.mag() == mag, "direct slot restores rifle ammo")
+
+func _test_medkit() -> void:
+	var w := player.weapons
+	await _tap(&"medkit")
+	check(not player.healing and player.medkits == 1, "no medkit spent at full health")
+	player.take_damage(65, START)
+	Input.action_press("grenade")
+	await _ticks(2)
+	await _tap(&"medkit")
+	check(gear.cooking and not player.healing, "holding a grenade prevents healing")
+	gear.reset(1)
+	Input.action_release("grenade")
+	await _tap(&"medkit")
+	player.take_damage(10, START)
+	check(not player.healing and player.medkits == 1, "damage interrupts healing without consuming the kit")
+	await _tap(&"medkit")
+	player.frozen = true
+	await _ticks(2)
+	check(not player.healing and player.medkits == 1, "round freeze cancels healing")
+	player.frozen = false
+	player.replica = true
+	await _tap(&"medkit")
+	check(not player.healing, "a replica waits for server confirmation")
+	player.replica = false
+	var mag := w.mag()
+	await _tap(&"reload")
+	await _tap(&"medkit")
+	await _tap(&"fists")
+	await _tap(&"fire")
+	await _ticks(65)
+	check(player.heal_progress > 0.3 and player.heal_progress < 0.6 and player.health == player.max_health - 75,
+		"medkit progresses over time without early health gain")
+	check(not gear.begin_cook() and not w.is_reloading() and not w.unarmed and w.mag() == mag,
+		"healing blocks firing, switching, reloading and grenades")
+	await _ticks(110)
+	check(player.health == player.max_health and player.medkits == 0 and not player.healing, "one medkit heals to full")
+	player.take_damage(20, START)
+	await _tap(&"medkit")
+	check(not player.healing and player.medkits == 0, "empty stock prevents further healing")
+	player.reset_for_round(START, 0.0)
+	player.frozen = false
+	check(player.medkits == 1 and not player.healing and not w.unarmed, "new rounds restore a kit and the sidearm")
 
 func _test_throw() -> void:
 	Input.action_press(&"grenade")
