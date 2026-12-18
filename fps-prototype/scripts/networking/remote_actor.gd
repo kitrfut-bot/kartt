@@ -7,6 +7,7 @@ var nickname: String
 var model: Node3D
 var avatar: Operator
 var weapon: WeaponData
+var _kit: MeshInstance3D
 var _goal := Vector3.ZERO
 var _yaw := 0.0
 var _aim := false
@@ -61,6 +62,22 @@ func update(row: Dictionary, snap: bool) -> void:
 		avatar.equip(weapon.model, _level)
 	avatar.crawling = knocked
 	avatar.reviving = row.revive > 0
+	avatar.unarmed = row.get("unarmed", false)
+	avatar.heal_progress = row.get("heal", 0.0)
+	if avatar.heal_progress > 0.0 and not _kit:
+		var hand := BoneAttachment3D.new()
+		avatar.rig.add_child(hand)
+		hand.bone_name = &"HandR"
+		_kit = MeshInstance3D.new()
+		_kit.mesh = WeaponController.medkit_mesh()
+		var finish := StandardMaterial3D.new()
+		finish.vertex_color_use_as_albedo = true
+		finish.vertex_color_is_srgb = true
+		_kit.material_override = finish
+		_kit.position = Vector3(0.025, -0.08, 0.02)
+		hand.add_child(_kit)
+	if _kit:
+		_kit.visible = avatar.heal_progress > 0.0
 	avatar.view_pitch = row.get("pitch", 0.0)
 	avatar.reload_progress = 1.0 - float(row.reload) / weapon.reload_time if row.reload > 0 else 0.0
 	_aim = row.get("ads", 0.0) > 0.05

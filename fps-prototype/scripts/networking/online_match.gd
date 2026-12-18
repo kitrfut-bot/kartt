@@ -46,7 +46,7 @@ func _closed() -> void:
 func _physics_process(dt: float) -> void:
 	if phase != Phase.LIVE or _waiting:
 		return
-	for key in ["fire", "jump", "reload", "grenade"]:
+	for key in ["fire", "jump", "reload", "grenade", "medkit"]:
 		if Input.is_action_just_pressed(key):
 			_inputs["tap_" + key] = true
 	_last_send += dt
@@ -63,7 +63,7 @@ func _physics_process(dt: float) -> void:
 	_history[_seq] = _player.position
 	_history.erase(_seq - 60)
 	_inputs.merge({"seq":_seq, "x":move.x, "z":move.y, "yaw":wrapf(_player._yaw, -PI, PI),
-		"look":angles.y, "pitch":angles.x, "weapon":w._pending if w._pending >= 0 else w._index})
+		"look":angles.y, "pitch":angles.x, "weapon":w.requested_slot()})
 	for key in ["sprint", "fire", "aim", "revive", "grenade"]:
 		_inputs[key] = Input.is_action_pressed(key)
 	Net.send_frame(_inputs)
@@ -201,6 +201,8 @@ func _sync_player(row: Dictionary, fresh: bool) -> void:
 	_player.bleed_left = row.bleed
 	_player.revive_target = _remote.get(int(row.target))
 	_player.revive_progress = row.revive
+	_player.medkits = int(row.get("medkits", 0))
+	_player.heal_progress = row.get("heal", 0.0)
 	_player.health_changed.emit(_player.health, _player.max_health)
 	_player.armor_changed.emit(_player.armor, _player.max_armor)
 	if died:
