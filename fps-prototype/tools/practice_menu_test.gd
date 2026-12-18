@@ -44,6 +44,19 @@ func _run() -> void:
 	var first_pose := head.rotation
 	await process_frame
 	_check(head.rotation != first_pose, "Lobby character animates")
+	var character := _lobby._menu.find_child("CHARACTER", true, false) as Button
+	_check(character.disabled and character.is_visible_in_tree(), "Character is visible but locked")
+	var stage = _lobby.get_node("Stage")
+	var gun: MeshInstance3D = stage._gun
+	_check(stage._id == &"rifle" and gun.material_override != null, "lobby starts with an Evo gun")
+	stage._time = 3.0
+	stage._process(0.0)
+	var idle := gun.rotation
+	stage._process(2.75)
+	var inspect := gun.rotation
+	stage._process(5.0)
+	_check(idle.distance_to(inspect) > 0.25 and gun.rotation.distance_to(inspect) < 0.05,
+			"operator lifts the weapon every five seconds")
 	await _capture("port")
 	_press("PRACTICE SETUP")
 	_press("blue_size_2")

@@ -11,7 +11,6 @@ const MOUSE := -1
 
 var _announcement := preload("res://scripts/frost_effects.gd").new()
 var _edits := {}
-var _icons := {}
 var _selected := &"fire"
 var _pointer := NO_DRAG
 var _offset := Vector2.ZERO
@@ -28,8 +27,6 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_STOP
 	focus_behavior_recursive = FOCUS_BEHAVIOR_ENABLED
 	add_child(_announcement)
-	for key in Layout.DEFAULTS:
-		_icons[key] = UI.icon(key)
 	UI.place(self, UI.label("HUD EDITOR", 44, UI.DISPLAY), -560, 4, 320, 70, 0.5)
 	_hint = UI.label(HINT, 22, UI.BODY, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
 	UI.place(self, _hint, -280, 4, 840, 70, 0.5)
@@ -160,11 +157,12 @@ func _draw() -> void:
 		draw_line(Vector2(i * 60 * u, 0), Vector2(i * 60 * u, size.y), Color(UI.LINE, 0.19))
 	for i in 12:
 		draw_line(Vector2(0, i * 60 * u), Vector2(size.x, i * 60 * u), Color(UI.LINE, 0.19))
-	var stick := Vector2(180, 504) * u
+	var stick := Layout.STICK_HOME * u
 	var muted := Color(UI.MUTED, 0.5)
 	draw_arc(stick, TouchControls.STICK_R * u, 0, TAU, 64, muted, 2, true)
 	draw_circle(stick, 39 * u, Color(UI.MUTED, 0.24))
-	draw_string(UI.BOLD, stick + Vector2(-140, 136) * u, "FLOATING STICK", HORIZONTAL_ALIGNMENT_CENTER,
+	var mode := "FIXED STICK" if Settings.fixed_joystick else "DYNAMIC STICK"
+	draw_string(UI.BOLD, stick + Vector2(-140, 136) * u, mode, HORIZONTAL_ALIGNMENT_CENTER,
 			280 * u, roundi(24 * u), muted)
 	var badge := Layout.quatra_rect(size, _edits)
 	_announcement.preview_quatra(Rect2(rect.position + badge.position * rect.size / size, badge.size * rect.size / size))
@@ -181,5 +179,4 @@ func _draw() -> void:
 			draw_circle(centre, radius + 9 * u, Color(UI.GOLD, 0.18))
 		draw_circle(centre, radius, Color("594323") if chosen else UI.INK)
 		draw_arc(centre, radius, 0, TAU, 64, accent, (4 if chosen else 2.5) * u, true)
-		var half := Vector2.ONE * radius * 0.45
-		draw_texture_rect(_icons[key], Rect2(centre - half, half * 2.0), false, accent)
+		TouchControls.draw_button_icon(self, key, centre, radius, accent)
