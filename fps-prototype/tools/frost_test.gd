@@ -2,6 +2,7 @@ extends Node
 
 const Evo := preload("res://scripts/frost_evo.gd")
 const Gallery := preload("res://scripts/weapons.gd")
+const Bloom := preload("res://scripts/frost_bloom.gd")
 const Avatar := preload("res://scripts/practice_avatar.gd")
 var failures := 0
 
@@ -26,6 +27,20 @@ func _ready() -> void:
 	check(data.size() == 1 and data.get(&"rifle") == 7, "cosmetic roster accepts only valid catalog levels")
 	var menu := Gallery.new()
 	add_child(menu)
+	var toggle := menu.find_child("ShowInLobby", true, false) as Button
+	check(toggle.button_pressed, "Evo rifle shown by default")
+	menu._select_gun(&"sniper")
+	menu._select_level(4, false)
+	check(not toggle.button_pressed, "lobby selection follows the displayed weapon and level")
+	toggle.pressed.emit()
+	Settings.save(path)
+	toggle.pressed.emit()
+	check(Settings.lobby_gun == &"" and not toggle.button_pressed, "lobby gun can be hidden")
+	config.load(path)
+	Settings.restore(config)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	check(Settings.lobby_gun == &"sniper" and Settings.lobby_level == 4 and Settings.evo_level(&"sniper") == 0,
+			"lobby preview persists without changing match skins")
 	for id in Catalog.WEAPON_IDS + [Catalog.SIDEARM_ID]:
 		menu.find_child(id, true, false).pressed.emit()
 		var complete := true
@@ -34,7 +49,24 @@ func _ready() -> void:
 			complete = complete and menu._id == id and menu._model.material_override != null
 			for i in Evo.EFFECTS.size():
 				complete = complete and Evo.unlocked(level, Evo.EFFECTS[i]) == (i < level)
+			var layers = menu._effects._playing
+			if level == 5:
+				var sample: HBoxContainer = menu._effects._sample.get_child(0)
+				check(sample.get_child(0).text == "MIZAN" and sample.get_child(2).text == "AMAN"
+						and sample.get_child(1).texture.region.position.y == 104 * Evo.SKINS.keys().find(id),
+						"%s previews MIZAN and AMAN with the selected weapon" % id)
+			elif level == 6:
+				check(layers[&"confirm"].gun == id and layers[&"confirm"].tint == Evo.effect_color(id),
+						"%s previews its elimination medal" % id)
+			elif level == 7:
+				check(layers[&"final"].gun == id and layers[&"quatra"].gun == id,
+						"%s previews matching final and crown layers" % id)
 		check(complete, "%s shows seven cumulative Evo levels" % id)
+		var regular := Bloom._build(id, false)
+		var final := Bloom._build(id, true)
+		check(regular.get_surface_count() == 1 and final.get_surface_count() == 1
+				and regular.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] != final.surface_get_arrays(0)[Mesh.ARRAY_VERTEX],
+				"%s builds distinct elimination and final geometry" % id)
 	menu.queue_free()
 	await get_tree().process_frame
 
@@ -74,8 +106,9 @@ func _ready() -> void:
 	first.take_damage(20, game.player.position, false, game.player)
 	check(fx._playing.has(&"hit") and not fx._playing.has(&"confirm"), "hit is not a kill")
 	first.take_damage(300, game.player.position, false, game.player)
-	check(fx._playing.has(&"confirm") and not fx._playing.has(&"final") and mm.has_node("FrostBloom"),
-		"ordinary elimination spawns crystals without a final shot")
+	check(fx._playing.has(&"confirm") and fx._playing[&"confirm"].gun == &"rifle"
+			and not fx._playing.has(&"final") and mm.has_node("FrostBloom"),
+		"ordinary elimination uses the rifle signature without a final shot")
 	check(game.hud._feed.get_child_count() == 1, "one feed row per kill")
 	last.take_damage(300, game.player.position, true, game.player)
 	for i in 4:
@@ -85,7 +118,7 @@ func _ready() -> void:
 	for i in 150:
 		await get_tree().physics_frame
 	check(not game.hud._combat.visible and game.hud._round_panel.modulate.a == 1.0, "round results follow the finale")
-	check(not mm.has_node("FrostBloom"), "elimination crystals expire")
+	check(not mm.has_node("FrostBloom"), "elimination effects expire")
 	game.queue_free()
 	await get_tree().process_frame
 	await _duel()
@@ -144,7 +177,8 @@ func _custom_duel() -> void:
 	game.match_mgr._snapshot(last)
 	for event in events:
 		game.match_mgr._effect(event)
-	check(game.hud._frost._playing.has(&"final") and game.match_mgr.has_node("FrostBloom"),
+	check(game.hud._frost._playing.has(&"final") and game.hud._frost._playing[&"final"].gun == &"pistol"
+			and game.match_mgr.has_node("FrostBloom"),
 		"Custom 1v1 plays the server-confirmed red player's Final Shot")
 	game.queue_free()
 	Net.leave_room()

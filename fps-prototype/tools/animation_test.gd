@@ -20,6 +20,10 @@ func _ready() -> void:
 	body._process(0.0)
 	check(not body.visible, "no avatar in first person")
 	player.third_person = true
+	player.shoulder_blocked = true
+	body._process(0.0)
+	check(not body.visible, "no self-occlusion in tight corners")
+	player.shoulder_blocked = false
 	body._process(0.0)
 	check(body.visible and body.find_children("*", "CollisionObject3D", true, false).is_empty(), "third person is cosmetic only")
 	var rig := body.rig
@@ -30,10 +34,50 @@ func _ready() -> void:
 	var planted := rig.get_bone_pose(boot)
 	body._process(0.3)
 	check(not idle.is_equal_approx(rig.get_bone_pose(chest)), "idle breathing")
-	player.velocity = Vector3.FORWARD * 5.0
-	body._process(0.12)
-	check(not planted.is_equal_approx(rig.get_bone_pose(boot)), "run cycle")
+	player.look_velocity.x = 5.0
+	body._process(0.2)
+	check(rig.get_bone_pose(boot).basis.get_euler().y > 0.0 and rig.get_bone_pose(chest).basis.get_euler().y > 0.0,
+			"turning in place pivots the boots and twists the torso")
+	player.look_velocity = Vector2.ZERO
+	player.velocity = Vector3.FORWARD * player.walk_speed
+	body._process(0.35)
+	var jog := rig.get_bone_pose(chest)
+	check(not planted.is_equal_approx(rig.get_bone_pose(boot)), "jog cycle")
+	player.velocity = Vector3.FORWARD * player.sprint_speed
+	body._process(0.35)
+	check(rig.get_bone_pose(chest).basis.get_euler().x < jog.basis.get_euler().x - 0.12, "sprint leans forward")
+	for direction in [-1.0, 1.0]:
+		player.velocity = Vector3.RIGHT * direction * player.walk_speed
+		body._process(0.4)
+		var foot := rig.get_bone_pose(boot)
+		check(foot.origin.x > 0.0 and foot.basis.get_euler().y * direction < -0.3,
+				"strafe %s keeps a wide, directional stance" % direction)
 	player.velocity = Vector3.ZERO
+	player.weapons.unarmed = true
+	body._process(0.4)
+	check(rig.get_bone_pose_scale(body.prop).x < 0.01 and rig.get_bone_pose(hand).origin.y > 1.2,
+			"holstering hides the pistol and raises a guard")
+	player.weapons.unarmed = false
+	player.heal_progress = 0.25
+	body._process(0.3)
+	var wrap := rig.get_bone_pose(hand).origin
+	player.heal_progress = 0.4
+	body._process(0.3)
+	check(rig.get_bone_pose_scale(body.prop).x < 0.01 and body._kit.visible and wrap.distance_to(rig.get_bone_pose(hand).origin) > 0.08,
+			"medkit replaces the weapon and hands work the dressing")
+	player.heal_progress = 0.0
+	body._process(0.2)
+	check(not body._kit.visible and rig.get_bone_pose_scale(body.prop).x > 0.9, "ending treatment restores carry")
+	player.weapons.set_loadout(Catalog.weapon(&"rifle"))
+	for side in [-1.0, 1.0]:
+		player._shoulder_blend = side
+		body._process(0.3)
+		var tip := rig.get_bone_pose(body.prop) * (Vector3.FORWARD * body._tip)
+		check(tip.x * side > 0.32, "rifle clears the operator on shoulder %s" % side)
+		player.weapons.ads_amount = 1.0
+		body._process(0.3)
+		check(absf(rig.get_bone_pose(body.prop).basis.z.x) < 0.01, "aim removes the carry angle")
+		player.weapons.ads_amount = 0.0
 	player.weapons.set_loadout(Catalog.weapon(&"smg"))
 	body._process(0.5)
 	check(body.prop == rig.find_bone("Smg") and rig.get_bone_pose_scale(rig.find_bone("Pistol")).x < 0.01, "switched prop replaces sidearm")
