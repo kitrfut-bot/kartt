@@ -2,6 +2,9 @@ extends Control
 ## One animation per layer. Another shot restarts its burst, not the medal or the wake.
 
 const UI := preload("res://scripts/game_ui.gd")
+const Evo := preload("res://scripts/frost_evo.gd")
+const Signature := preload("res://scripts/evo_signature.gd")
+const GUNS := preload("res://art/frost/silhouettes.png")
 const Layout := preload("res://scripts/touch_layout.gd")
 const INK := Color("06182e")
 const ICE := Color("efffff")
@@ -12,6 +15,7 @@ const LIFE := {
 }
 
 class Pulse:
+	var gun := &""
 	var time := 0.0
 	var tint: Color
 	var caption: String
@@ -59,14 +63,18 @@ func stop(effect: StringName) -> void:
 		set_process(not _playing.is_empty())
 		queue_redraw()
 
-func play(effect: StringName, accent: Color, caption := "", duration := 0.0) -> void:
+func play_signature(effect: StringName, gun: StringName, caption := "") -> void:
 	if effect == &"feed":
-		_show_sample(accent)
+		_show_sample(gun)
 		return
+	play(effect, Evo.effect_color(gun), caption, 0.0, gun)
+
+func play(effect: StringName, accent: Color, caption := "", duration := 0.0, gun := &"") -> void:
 	if not LIFE.has(effect):
 		return
 	var pulse := Pulse.new()
 	pulse.tint = accent
+	pulse.gun = gun
 	pulse.duration = duration if duration > 0 else float(LIFE[effect])
 	pulse.caption = caption if not caption.is_empty() else ("QUATRA" if effect == &"quatra" else "ELIMINATION")
 	_playing[effect] = pulse
@@ -93,10 +101,11 @@ func _draw() -> void:
 		return
 	if _editor_rect.has_area():
 		var preview := Pulse.new()
+		preview.gun = &"rifle"
 		preview.time = 0.36
 		preview.tint = Color("62eaff")
 		preview.caption = "QUATRA"
-		_quatra(preview, _editor_rect)
+		_award(preview, _editor_rect, &"quatra")
 		return
 	# Compact previews put the burst over artwork instead of a reticle.
 	var compact := size.y < COMPACT_HEIGHT
@@ -123,20 +132,25 @@ func _draw() -> void:
 				draw_set_transform(center, 0, Vector2.ONE * unit)
 				_recharge(p.time, p.tint)
 			&"final":
-				_final_shot(p.time, p.tint, unit, compact, _playing.has(&"quatra"))
+				_final_shot(p, compact)
+				if not _playing.has(&"quatra"):
+					_award(p, _badge_rect(compact), key)
 			&"switch":
 				var edge := size.y * (0.87 if compact else 1.0)
 				draw_set_transform(Vector2(0, edge), 0, Vector2.ONE * unit)
 				_wake(p.time, p.tint, size.x / unit)
 			&"quatra":
-				if compact:
-					_quatra(p, Rect2((size - Layout.QUATRA_SIZE) * 0.5, Layout.QUATRA_SIZE))
-				else:
-					_quatra(p, Layout.quatra_rect(size, Layout.current()))
+				_award(p, _badge_rect(compact), key)
 			&"confirm":
-				var pop := smoothstep(0, 0.07, p.time) - smoothstep(0.07, 0.15, p.time)
-				draw_set_transform(size * Vector2(0.5, 0.73), 0, Vector2.ONE * unit * (1.0 + pop * 0.065))
-				_medal(p, false)
+				var center := size * Vector2(0.5, 0.5 if compact else 0.73)
+				var extent := Layout.QUATRA_SIZE * (1.06 if compact else unit * 0.84)
+				_award(p, Rect2(center - extent * 0.5, extent), key)
+
+func _badge_rect(compact: bool) -> Rect2:
+	if compact:
+		var extent := Layout.QUATRA_SIZE * 1.28
+		return Rect2((size - extent) * 0.5, extent)
+	return Layout.quatra_rect(size, Layout.current())
 
 func _glow(at: Vector2, radius: Vector2, tint: Color) -> void:
 	draw_texture_rect(_halo, Rect2(at - radius, 2 * radius), false, tint)
@@ -199,34 +213,16 @@ func _recharge(t: float, tint: Color) -> void:
 			var k := smoothstep(0.58 + 0.08 * i, 0.69 + 0.07 * i, t)
 			_shard(a + Vector2(5 * side, h), a - Vector2(5 * side, h), 4.5, tint, opacity * (0.25 + 0.75 * k))
 
-func _final_shot(t: float, tint: Color, unit: float, compact: bool, crown: bool) -> void:
-	var a := smoothstep(0.0, 0.055, t) * (1.0 - smoothstep(0.7, 1.0, t))
-	if crown:
-		a *= 0.7 * (1.0 - smoothstep(0.14, 0.42, t))
-	var spread := 1.0 - pow(1.0 - minf(t * 3.0, 1.0), 3)
-	draw_set_transform(size * 0.5, 0)
-	var radius := size * 0.5
-	for side in [-1, 1]:
-		_glow(Vector2(radius.x * side, 0), Vector2(radius.x * 0.58, radius.y * 1.6), Color(tint, 0.32 * a))
-		for i in 16:
-			var y := radius.y * ((i + 0.5) / 8.0 - 1.0)
-			var start := Vector2(side * (radius.x + 6), y)
-			var reach := (0.11 + 0.135 * sin(i * 2.0) * sin(i * 2.0)) * spread
-			if crown:
-				reach *= 0.45
-			var tip := Vector2(side * radius.x * (1.0 - reach), y * (1.0 - reach * 1.3))
-			_shard(start, tip, (7 + i % 4 * 4) * unit, tint, a * 0.7)
-			if i % 3 == 0:
-				_star(tip, 12 * unit, tint, a)
-	if crown:
+func _final_shot(p: Pulse, compact: bool) -> void:
+	var pulse := smoothstep(0, 0.055, p.time) * (1.0 - smoothstep(0.21, 0.78, p.time))
+	if pulse <= 0.0:
 		return
-	var anchor := size * Vector2(0.5, 0.39 if compact else 0.30)
-	draw_set_transform(anchor, 0, Vector2.ONE * unit)
-	for i in 12:
-		var v := Vector2.UP.rotated(TAU * i / 12)
-		_shard(v * 12, v * Vector2(290, 106) * (0.4 + spread * 0.6), 14, tint, a)
-	_glow(Vector2.ZERO, Vector2(380, 138), Color(tint, a * 0.58))
-	_banner("FINAL SHOT", 0.0, true, tint, a, t)
+	var scale_y := size.y / 400.0
+	for side: int in [-1, 1]:
+		var x := size.x * (0.5 + side * (0.55 - 0.05 * pulse))
+		draw_set_transform(Vector2(x, size.y * 0.5), PI * 0.5 * side, Vector2(scale_y, 1.6 if compact else 2.2))
+		_glow(Vector2.ZERO, Vector2(300, 88), Color(p.tint, pulse * 0.38))
+		Signature.flourish(self, p.gun, p.tint, p.time, pulse * 0.72)
 
 func _spread(t: float, tint: Color) -> void:
 	var a := 1.0 - smoothstep(0.16, 1, t)
@@ -281,74 +277,38 @@ func _wake(t: float, tint: Color, width: float) -> void:
 		if x > 0:
 			_shard(start, end, 4, tint, 1.0 - smoothstep(0.68, 1, t))
 
-func _quatra(p: Pulse, rect: Rect2) -> void:
+func _award(p: Pulse, rect: Rect2, effect: StringName) -> void:
 	var t := p.time
+	var crown := effect == &"quatra"
 	var enter := smoothstep(0.0, 0.09, t)
 	var leave := smoothstep(0.76, 1.0, t)
+	var opacity := enter * (1.0 - leave)
 	var bounce := enter - smoothstep(0.09, 0.18, t)
-	var zoom := 0.62 + 0.38 * enter + 0.06 * bounce - 0.18 * leave
-	var lift := 16.0 + 44.0 * (1.0 - enter) - 32.0 * leave + 6.0 * sin(t * TAU * 2.0)
-	var unit := rect.size.x / 890.0
-	draw_set_transform(rect.get_center() + Vector2.DOWN * lift * unit, 0.0, Vector2.ONE * unit * zoom)
-	var a := enter * (1.0 - leave)
-	for side in [-1, 1]:
-		for i in 3:
-			var phase := fposmod(2.4 * t + i / 3.0, 1.0)
-			var point := Vector2(side * (130 + phase * 224), -38 - 58 * sin(phase * PI))
-			_star(point, 13, p.tint, sin(phase * PI) * a)
-	_medal(p, true)
-	var reveal := smoothstep(0.12, 0.24, t)
-	if reveal > 0:
-		_banner("FINAL SHOT", 73.0 + 22.0 * (1.0 - reveal), false, p.tint, a * reveal, t)
-
-func _medal(p: Pulse, finale: bool) -> void:
-	var t := p.time
-	var tint := p.tint
-	var a := smoothstep(0, 0.045, t) * (1.0 - smoothstep(0.76, 1, t))
-	var unfurl := smoothstep(0.0, 0.16, t)
-	var span := 1.0 if finale else 0.54
-	var hub := Vector2(0, -14 if finale else -30)
-	_glow(hub, Vector2(350, 136) * span, Color(tint, a * 0.6))
-	for i in (40 if finale else 20):
-		var v := Vector2.from_angle(i * 2.4)
-		var end := hub + v * Vector2(405, 112) * span * (0.6 + 0.4 * unfurl)
-		var flash := a * (0.55 + 0.45 * sin(i + t * 15))
-		draw_line(hub, end, Color(tint, 0.27 * flash), 1.5, true)
-		var pos := end + Vector2(0, -36 * span * t)
-		if i % 5 == 0:
-			_star(pos, 8 * span, tint, flash)
-		else:
-			_shard(pos - v * 8, pos + v * 5, 2.5, tint, flash)
-
-	for side: int in [-1, 1]:
-		for i in 5:
-			var root := hub + Vector2(side * 68, 20) * span
-			var fan := smoothstep(i * 0.018, 0.14 + i * 0.018, t) if finale else unfurl
-			var reach := (350 - i * 35) * (0.35 + 0.65 * fan)
-			var ripple := 14.0 * sin(14.0 * t - i * 0.68) if finale else 0.0
-			var tip := hub + Vector2(side * reach, (-76 + i * 34 + ripple) * fan) * span
-			_shard(root, tip, (18 - i) * span, tint, a)
-			draw_line(root, tip, Color(ICE, a * 0.84), 1.4, true)
-		if finale:
-			for i in 2:
-				var tip := Vector2(side * (57 + 42 * i), -112 + i * 20)
-				_shard(Vector2(side * 30, -20), tip * (0.55 + 0.45 * unfurl), 19, tint, a)
-	if finale:
-		_shard(Vector2(0, -26), Vector2(0, -139 + 35 * (1 - unfurl)), 23, tint, a)
-		_star(Vector2(0, -139 + 35 * (1 - unfurl)), 10, tint, a)
-		hub = Vector2(0, -66)
-	_emblem(hub, tint, a)
-	_banner(p.caption, 0 if finale else 20, finale, tint, a, t, finale)
-
-func _emblem(hub: Vector2, tint: Color, a: float) -> void:
-	for i in 6:
-		var start := Vector2.UP.rotated(i * PI / 3)
-		var end := start.rotated(PI / 3)
-		draw_polygon([hub, hub + start * 42, hub + end * 42],
-			[Color(INK, a), Color(tint, a), Color(ICE, a)])
-		draw_colored_polygon([hub, hub + start * 34, hub + end * 34], Color(INK, a))
-	_glow(hub, Vector2.ONE * 34, Color(tint, 0.5 * a))
-	_flake(self, hub, 25, Color(ICE, a))
+	var zoom := 0.65 + 0.35 * enter + 0.08 * bounce - 0.12 * leave
+	var unit := rect.size.x / 400.0 * zoom
+	var center := rect.get_center() + Vector2.DOWN * (32.0 * (1.0 - enter) - 24 * leave)
+	var hub := center - Vector2.DOWN * (28 if crown else 20) * unit
+	draw_set_transform(hub, 0.0, Vector2.ONE * unit)
+	_glow(Vector2.ZERO, Vector2(216, 80), Color(INK, 0.95 * opacity))
+	_glow(Vector2.ZERO, Vector2(161, 66), Color(p.tint, 0.50 * opacity))
+	Signature.flourish(self, p.gun, p.tint, t, opacity)
+	draw_circle(Vector2.ZERO, 27, Color(INK, opacity))
+	draw_arc(Vector2.ZERO, 26, 0, TAU, 48, Color(p.tint, opacity), 2, true)
+	draw_arc(Vector2.ZERO, 30, TAU * t, TAU * (t + 0.38), 24, Color(ICE, opacity), 1.8, true)
+	if crown:
+		var crest := PackedVector2Array([Vector2(-22, -37), Vector2(-7, -34), Vector2(0, -48),
+				Vector2(7, -34), Vector2(22, -37), Vector2(14, -26), Vector2(0, -31), Vector2(-14, -26)])
+		draw_colored_polygon(crest, Color(p.tint, opacity))
+		_star(Vector2(0, -48), 7, p.tint, opacity)
+	draw_set_transform(hub, 0.0, Vector2.ONE * unit * 1.27)
+	Signature.emblem(self, p.gun, p.tint, t, opacity)
+	draw_set_transform(center + Vector2.DOWN * (15 if crown else 22) * unit, 0.0,
+			Vector2.ONE * unit * (0.55 if crown else 0.92))
+	_banner("FINAL SHOT" if effect == &"final" else p.caption, 0.0, crown, p.tint, opacity, t, crown)
+	if crown:
+		var reveal := smoothstep(0.11, 0.21, t)
+		draw_set_transform(center + Vector2.DOWN * (54 + 16 * (1 - reveal)) * unit, 0, Vector2.ONE * unit * 0.63)
+		_banner("FINAL SHOT", 0, false, p.tint, opacity * reveal, t)
 
 func _banner(caption: String, y: float, finale: bool, tint: Color, a: float, t: float, animate := false) -> void:
 	var w := 158 if finale else 109
@@ -386,38 +346,48 @@ func _banner(caption: String, y: float, finale: bool, tint: Color, a: float, t: 
 		draw_string(UI.DISPLAY, at, caption, HORIZONTAL_ALIGNMENT_CENTER, 2 * w, pixels, Color(ICE, a))
 	_star(Vector2(lerpf(-w, w, smoothstep(0.10, 0.65, t)), y - h), 13, tint, a)
 
-func style_feed(row: Control, accent: Color) -> void:
+func style_feed(row: Control, gun: StringName) -> void:
 	if not row.is_inside_tree():
-		row.ready.connect(style_feed.bind(row, accent), CONNECT_ONE_SHOT)
+		row.ready.connect(style_feed.bind(row, gun), CONNECT_ONE_SHOT)
 		return
-	var panel := UI.box(Color("06182eeb"), Color(accent, 0.82), 2)
-	panel.content_margin_left = 46
+	var accent := Evo.effect_color(gun)
+	var panel := UI.box(Color(INK.lerp(accent, 0.08), 0.95), Color(accent, 0.65), 2)
+	for child in row.get_child(0).get_children():
+		if child is Label:
+			child.add_theme_color_override("font_outline_color", INK)
+			child.add_theme_constant_override("outline_size", 4)
+	panel.content_margin_left = 53
 	panel.content_margin_right = 18
 	panel.content_margin_top = 3
 	panel.content_margin_bottom = 3
 	row.add_theme_stylebox_override("panel", panel)
 	var pulse := Pulse.new()
 	pulse.tint = accent
+	pulse.gun = gun
 	row.draw.connect(_feed_art.bind(row, pulse))
 	row.create_tween().tween_method(func(t: float) -> void:
 		pulse.time = t
 		row.queue_redraw()
-	, 0.0, 1.0, 0.84)
+	, 0.0, 1.0, 1.3)
 
 func _feed_art(row: Control, p: Pulse) -> void:
 	var w := row.size.x
 	var h := row.size.y
 	var tint := p.tint
-	row.draw_colored_polygon([Vector2.ZERO, Vector2(45, 0), Vector2(32, h), Vector2(0, h)],
-		Color(tint, 0.29))
-	_flake(row, Vector2(19, h * 0.5), h * 0.38, tint)
-	var x := lerpf(18, w - 18, p.time)
-	if p.time < 1:
-		row.draw_colored_polygon([Vector2(x, 0), Vector2(x + 18, 0), Vector2(x, h), Vector2(x - 18, h)],
-			Color(tint, 0.4 * sin(p.time * PI)))
+	var sweep := smoothstep(0.0, 0.64, p.time)
+	var fade := 1.0 - smoothstep(0.5, 1.0, p.time)
+	row.draw_set_transform(Vector2(w * 0.5, h * 0.5), 0, Vector2(w / 406, h / 172))
+	Signature.flourish(row, p.gun, tint, p.time, fade * 0.24 + 0.09)
+	row.draw_set_transform(Vector2.ZERO, 0)
+	row.draw_line(Vector2(0, h), Vector2(w * sweep, h), tint, 2.2)
+	row.draw_colored_polygon([Vector2.ZERO, Vector2(48, 0), Vector2(37, h), Vector2(0, h)], Color(INK, 0.97))
+	row.draw_line(Vector2(48, 0), Vector2(37, h), tint, 2, true)
 	row.draw_colored_polygon([Vector2(w - 12, h), Vector2(w, 0), Vector2(w, h)], tint)
+	row.draw_set_transform(Vector2(21, h * 0.5), 0, Vector2.ONE * minf(h / 37.0, 1.25))
+	Signature.emblem(row, p.gun, tint, p.time)
 
-func _show_sample(accent: Color) -> void:
+func _show_sample(gun: StringName) -> void:
+	var accent := Evo.effect_color(gun)
 	if is_instance_valid(_sample):
 		_sample.queue_free()
 	_sample = PanelContainer.new()
@@ -425,16 +395,25 @@ func _show_sample(accent: Color) -> void:
 	add_child(_sample)
 	_sample.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
 	_sample.grow_horizontal = GROW_DIRECTION_BOTH
-	_sample.anchor_top = 0.04
-	_sample.anchor_bottom = 0.04
+	_sample.anchor_top = 0.045
+	_sample.anchor_bottom = 0.045
 	var line := HBoxContainer.new()
 	line.mouse_filter = MOUSE_FILTER_IGNORE
 	line.add_theme_constant_override("separation", 12)
 	_sample.add_child(line)
-	line.add_child(UI.label("NOVA", 22, UI.BOLD, accent))
-	line.add_child(UI.label("ELIMINATED", 17, UI.BOLD, UI.MUTED))
-	line.add_child(UI.label("RIFT", 22))
-	style_feed(_sample, accent)
+	line.add_child(UI.label("MIZAN", 27, UI.BOLD, accent))
+	var icon := TextureRect.new()
+	var tile := AtlasTexture.new()
+	tile.atlas = GUNS
+	tile.region = Rect2(0, Evo.SKINS.keys().find(gun) * 104, 256, 104)
+	icon.texture = tile
+	icon.custom_minimum_size = Vector2(96, 42)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = MOUSE_FILTER_IGNORE
+	line.add_child(icon)
+	line.add_child(UI.label("AMAN", 27))
+	style_feed(_sample, gun)
 	var tween := _sample.create_tween()
 	tween.tween_interval(1.65)
 	tween.tween_property(_sample, "modulate:a", 0, 0.35)
