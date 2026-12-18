@@ -11,6 +11,10 @@ const SKINS := {
 	&"mag7": ["Polar Bloom", Color("ffa5de")],
 	&"pistol": ["Diamond Dust", Color("bcf8ff")],
 }
+const SIGNATURES := {
+	&"rifle": "Lightning", &"smg": "Soundwave", &"sniper": "Eclipse", &"m590": "Eruption",
+	&"m1887": "Firebird", &"mag7": "Lotus", &"pistol": "Prism",
+}
 const EFFECTS := [&"finish", &"switch", &"spread", &"hit", &"feed", &"confirm", &"quatra"]
 const TITLES := ["Ice finish", "Switch effect", "Bullet spread", "Hit effect", "Kill feed", "Kill confirm", "Quatra"]
 const DETAILS := [
@@ -18,13 +22,16 @@ const DETAILS := [
 	"Draw your gun in a sweep of frost.",
 	"An ice burst follows each shot.",
 	"Frost shards mark confirmed hits.",
-	"Your eliminations light up the feed.",
-	"A frozen emblem confirms each kill.",
-	"A frozen crown for your final shot.",
+	"Animated kill feed.",
+	"Elimination medal.",
+	"Final takedown.",
 ]
 
 static func accent(id: StringName) -> Color:
 	return SKINS[id][1]
+
+static func effect_color(id: StringName) -> Color:
+	return Color("ff6640") if id == &"m590" else accent(id)
 
 static func unlocked(level: int, effect: StringName) -> bool:
 	var index := EFFECTS.find(effect)

@@ -4,6 +4,7 @@ extends RefCounted
 const PLAYER := preload("res://scenes/player.tscn")
 const BOT := preload("res://scenes/bot.tscn")
 const INPUT_TIMEOUT := 0.4
+const TAPS := ["tap_jump", "tap_fire", "tap_reload", "tap_grenade", "tap_medkit"]
 
 var body: Player
 var gear := FieldGear.new()
@@ -76,10 +77,12 @@ func accept(frame: Dictionary) -> void:
 	_aim = Basis.from_euler(Vector3(body._pitch, _number(frame, "look", PI), 0.0))
 	for key in ["sprint", "aim", "fire", "revive", "grenade"]:
 		cmd[key] = frame.get(key) is bool and frame[key]
-	for key in ["tap_jump", "tap_fire", "tap_reload", "tap_grenade"]:
+	for key in TAPS:
 		if frame.get(key) is bool and frame[key]:
 			cmd[key] = true
-	cmd.weapon = int(_number(frame, "weapon", 1))
+	var slot = frame.get("weapon")
+	if (slot is int or slot is float) and slot >= 0 and slot <= WeaponController.FISTS and slot == int(slot):
+		cmd.weapon = int(slot)
 
 func tick(dt: float) -> void:
 	if body.dead:
@@ -101,7 +104,7 @@ func tick(dt: float) -> void:
 		cmd.fire = false
 		cmd.tap_fire = false
 	body.weapons._process(dt)
-	for key in ["tap_jump", "tap_fire", "tap_reload", "tap_grenade"]:
+	for key in TAPS:
 		cmd[key] = false
 
 func equip(item: StringName) -> void:
