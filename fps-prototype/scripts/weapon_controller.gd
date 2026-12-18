@@ -16,6 +16,7 @@ signal frost_traced(start: Vector3, end: Vector3, tint: Color)
 signal shot_fired(origin: Vector3, noise_radius: float)
 
 const SWITCH_TIME := 0.30
+const FISTS := 2
 const FIRE_BUFFER := 0.12                ## a semi-auto press this early still fires (input-systems)
 const ADS_TIME := 0.14
 const Art := preload("res://scripts/viewmodel_art.gd")
@@ -30,6 +31,7 @@ const MODEL_SCALE := 0.69
 @export var pistol: WeaponData           ## free sidearm every round
 
 var weapons: Array[WeaponData] = []      ## current loadout: [primary?, pistol]
+var unarmed := false                     ## _index always points to a real gun, even when holstered
 var ads_amount := 0.0                    ## 0 = hip, 1 = fully aimed
 
 var _index := 0
@@ -80,7 +82,8 @@ func _ready() -> void:
 ## Replace the whole loadout with [primary (optional), sidearm], full ammo. Called each round start
 ## (primary = null) and whenever a gun is bought.
 func set_loadout(primary: WeaponData) -> void:
-	ads_amount = 0.0
+	unarmed = false
+	interrupt()
 	weapons.clear()
 	if primary != null:
 		weapons.append(primary)
@@ -103,22 +106,20 @@ func set_loadout(primary: WeaponData) -> void:
 			_build_model(w)
 		_update_quality()
 	_index = 0
-	_pending = -1
 	_cooldown = 0.0
-	_fire_buffer = 0.0
-	_auto_reload = 0.0
 	_bloom = 0.0
 	_kick = 0.0
-	_flash_left = 0.0
-	_switch_left = 0.0
-	if _reloading:
-		_reloading = false
-		reload_finished.emit()
 	_show_model(_index)
 	emit_state()
 
 func current() -> WeaponData:
 	return weapons[_index]
+
+func selected_slot() -> int:
+	return FISTS if unarmed else _index
+
+func requested_slot() -> int:
+	return _pending if _pending >= 0 else selected_slot()
 
 func mag() -> int:
 	return _mags[_index]
@@ -133,10 +134,10 @@ func is_reloading() -> bool:
 	return _reloading
 
 func is_aiming() -> bool:
-	return player.held("aim")
+	return not unarmed and not player.healing and player.held("aim")
 
 func is_fire_held() -> bool:
-	return player.held("fire")
+	return not unarmed and not player.healing and player.held("fire")
 
 func sensitivity_scale() -> float:
 	return lerpf(1.0, current().ads_sens_mult, ads_amount)
@@ -147,7 +148,7 @@ func scope_amount() -> float:
 
 ## Re-announce current state; the HUD calls this right after connecting (signals don't replay).
 func emit_state() -> void:
-	weapon_switched.emit(_index, current().display_name)
+	weapon_switched.emit(selected_slot(), "Fists" if unarmed else current().display_name)
 	_emit_ammo()
 	spread_changed.emit(current_spread())
 
@@ -157,8 +158,10 @@ func add_ammo() -> void:
 	_emit_ammo()
 
 func reconcile(row: Dictionary, fresh: bool) -> void:
-	if fresh and current().id != StringName(row.weapon) and weapons.size() > 1:
-		_index = 1
+	if fresh:
+		unarmed = row.get("unarmed", false)
+		if current().id != StringName(row.weapon) and weapons.size() > 1:
+			_index = 1
 		_show_model(_index)
 		emit_state()
 	if current().id != StringName(row.weapon) or _switch_left > 0.0:
@@ -167,23 +170,32 @@ func reconcile(row: Dictionary, fresh: bool) -> void:
 		_mags[_index] = int(row.mag)
 		_reserves[_index] = int(row.reserve)
 		_emit_ammo()
-	if row.reload > 0 and not _reloading and _since_shot > 0.2:
+	if row.reload > 0 and not unarmed and not player.healing and not _reloading and _since_shot > 0.2:
 		_reloading = true
 		_reload_left = row.reload
 		reload_started.emit(_reload_left)
 
-func switch_to(i: int) -> void:
-	if i < 0 or i >= weapons.size() or i == _index or _switch_left > 0.0:
-		return
-	_pending = i
-	_switch_left = SWITCH_TIME
+func interrupt() -> void:
+	ads_amount = 0.0
+	_fire_buffer = 0.0
+	_auto_reload = 0.0
+	_flash_left = 0.0
+	_switch_left = 0.0
+	_pending = -1
 	if _reloading:
 		_reloading = false
 		reload_finished.emit()
 
+func switch_to(i: int) -> void:
+	if i < 0 or (i >= weapons.size() and i != FISTS) or i == selected_slot() or _switch_left > 0.0 or player.healing:
+		return
+	interrupt()
+	_pending = i
+	_switch_left = SWITCH_TIME
+
 func start_reload() -> void:
 	var w := current()
-	if _reloading or _switch_left > 0.0 or _mags[_index] >= w.mag_size or reserve() == 0:
+	if unarmed or player.healing or _reloading or _switch_left > 0.0 or _mags[_index] >= w.mag_size or reserve() == 0:
 		return
 	_reloading = true
 	_reload_left = w.reload_time
@@ -191,6 +203,8 @@ func start_reload() -> void:
 	SFX.play(SFX.RELOADS.get(w.model, &"reload"), -4.0)
 
 func current_spread() -> float:
+	if unarmed or player.healing:
+		return 0.0
 	var w := current()
 	var speed_frac := clampf(Vector2(player.velocity.x, player.velocity.z).length() / player.sprint_speed, 0.0, 1.0)
 	var s := w.base_spread + w.move_spread * speed_frac + _bloom
@@ -211,6 +225,8 @@ func _process(delta: float) -> void:
 	_flash_left = maxf(_flash_left - delta, 0.0)
 
 	_update_switch(delta)
+	if unarmed or player.healing:
+		return
 	_update_reload(delta)
 	ads_amount = move_toward(ads_amount, 1.0 if _wants_ads() else 0.0, delta / ADS_TIME)
 	_handle_fire()
@@ -241,15 +257,19 @@ func _update_switch(delta: float) -> void:
 		switch_to(0)
 	elif Input.is_action_just_pressed("weapon_2"):
 		switch_to(1)
+	elif Input.is_action_just_pressed("fists"):
+		switch_to(FISTS)
 	elif Input.is_action_just_pressed("weapon_next"):
-		switch_to((_index + 1) % weapons.size())
+		switch_to(_index if unarmed else (_index + 1) % weapons.size())
 	elif Input.is_action_just_pressed("weapon_prev"):
-		switch_to((_index - 1 + weapons.size()) % weapons.size())
+		switch_to(_index if unarmed else (_index - 1 + weapons.size()) % weapons.size())
 	if _switch_left <= 0.0:
 		return
 	_switch_left -= delta
 	if _pending >= 0 and _switch_left <= SWITCH_TIME * 0.5:    # weapon is below the screen: swap models
-		_index = _pending
+		unarmed = _pending == FISTS
+		if not unarmed:
+			_index = _pending
 		_pending = -1
 		_bloom = 0.0
 		_cooldown = 0.0

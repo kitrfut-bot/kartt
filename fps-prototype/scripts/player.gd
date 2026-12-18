@@ -11,6 +11,7 @@ signal armor_changed(current: float, maximum: float)
 
 const MAX_PITCH := deg_to_rad(85.0)
 const MAX_PUNCH := deg_to_rad(9.0)
+const HEAL_TIME := 3.0
 
 @export_group("Look")
 @export var mouse_sensitivity := 0.0022      ## radians per pixel
@@ -48,6 +49,16 @@ var _hidden_teammate: Node3D
 var _assist := preload("res://scripts/aim_help.gd").new()
 
 var max_armor := Catalog.ARMOR_POINTS
+var medkits := 1
+var heal_progress := 0.0:
+	set(value):
+		var starting := heal_progress == 0.0 and value > 0.0
+		heal_progress = value
+		if starting:
+			weapons.interrupt()
+var healing: bool:
+	get: return heal_progress > 0.0
+var field_gear: FieldGear
 var dead := false
 var spectate_target: Node3D = null           ## while dead, the camera rides along with this teammate
 var sprinting := false
@@ -99,6 +110,8 @@ func is_alive() -> bool:
 ## Fresh round: full health, no armor, pistol only, frozen until the round goes live.
 func reset_for_round(pos: Vector3, yaw: float) -> void:
 	dead = false
+	medkits = 1
+	heal_progress = 0.0
 	_clear_knock()
 	_jump_buffer = 0.0
 	sprinting = false
@@ -263,6 +276,7 @@ func _physics_process(delta: float) -> void:
 			_tick_revive(ally, delta)
 		else:
 			_cancel_revive()
+		_tick_medkit(delta)
 	var input := Vector2.ZERO
 	if not dead and not frozen and revive_target == null:
 		input = command.move if network_driven else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -313,7 +327,21 @@ func _physics_process(delta: float) -> void:
 
 # ------------------------------------------------------------------ health
 
+func _tick_medkit(delta: float) -> void:
+	if frozen or not is_standing() or is_instance_valid(revive_target) or health >= max_health or medkits == 0 \
+			or (is_instance_valid(field_gear) and field_gear.cooking):
+		heal_progress = 0.0
+		return
+	if not healing and not pressed("medkit"):
+		return
+	heal_progress = minf(1.0, heal_progress + delta / HEAL_TIME)
+	if is_equal_approx(heal_progress, 1.0):
+		heal_progress = 0.0
+		medkits -= 1
+		heal(max_health)
+
 func _on_damage_received(amount: float, point: Vector3, _attacker: Combatant, down: bool) -> void:
+	heal_progress = 0.0
 	if down:
 		sprinting = false
 		weapons.visible = false
@@ -325,10 +353,12 @@ func _on_damage_received(amount: float, point: Vector3, _attacker: Combatant, do
 	SFX.play(&"player_hurt", -4.0)
 
 func _on_revived() -> void:
+	heal_progress = 0.0
 	_update_camera(0.0)
 	health_changed.emit(health, max_health)
 
 func _die(_headshot: bool, killer: Combatant) -> void:
+	heal_progress = 0.0
 	dead = true
 	weapons.visible = false
 	health_changed.emit(health, max_health)
