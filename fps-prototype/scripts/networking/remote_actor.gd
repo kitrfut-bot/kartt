@@ -61,6 +61,8 @@ func update(row: Dictionary, snap: bool) -> void:
 		avatar.equip(weapon.model, _level)
 	avatar.crawling = knocked
 	avatar.reviving = row.revive > 0
+	avatar.unarmed = row.get("unarmed", false)
+	avatar.heal_progress = row.get("heal", 0.0)
 	avatar.view_pitch = row.get("pitch", 0.0)
 	avatar.reload_progress = 1.0 - float(row.reload) / weapon.reload_time if row.reload > 0 else 0.0
 	_aim = row.get("ads", 0.0) > 0.05
