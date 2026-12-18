@@ -4,6 +4,7 @@ extends RefCounted
 const PATH := "user://touch_layout.cfg"
 const MIN_SCALE := 0.70
 const MAX_SCALE := 1.50
+const STICK_HOME := Vector2(180, 504)
 # Announcements are editable but must never consume a gameplay tap.
 const QUATRA := &"quatra"
 const QUATRA_SIZE := Vector2(400, 164)
@@ -16,6 +17,8 @@ const DEFAULTS := {
 	&"swap": Vector3(-420, -190, 36),
 	&"grenade": Vector3(-425, -307, 36),
 	&"revive": Vector3(-208, -420, 36),
+	&"run": Vector3(180, 340, 42),
+	&"medkit": Vector3(348, 548, 40),
 	&"view_toggle": Vector3(173, 62, 32),
 	&"shoulder": Vector3(257, 62, 32),
 	&"pause": Vector3(81, 62, 36),

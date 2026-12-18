@@ -40,11 +40,49 @@ func _run() -> void:
 	_check(_lobby._play.has_focus(), "Play has initial focus")
 	_check(_lobby._modes[0].button_pressed and _lobby._arenas[0].button_pressed,
 			"Play with Bots and Port 08 selected by default")
-	var head: Node3D = _lobby.get_node("Stage/Portrait/Operator/Head")
-	var first_pose := head.rotation
+	var stage = _lobby.get_node("Stage")
+	var actor = stage.get_node("Portrait/Operator")
+	var rig: Skeleton3D = actor.rig
+	var uniform: ShaderMaterial = rig.get_node("Uniform").material_override
+	_check(actor.hat == rig.find_bone("Helmet") and uniform.get_shader_parameter("tape") == actor.TAPE[0]
+			and uniform.get_shader_parameter("skin") == actor.SKIN[0], "Lobby wears the playable blue-team kit")
+	var head := rig.find_bone("Head")
+	var first_pose := rig.get_bone_pose(head)
 	await process_frame
-	_check(head.rotation != first_pose, "Lobby character animates")
+	_check(rig.get_bone_pose(head) != first_pose, "Lobby character animates")
+	var character := _lobby._menu.find_child("CHARACTER", true, false) as Button
+	_check(character.disabled and character.is_visible_in_tree(), "Character is visible but locked")
+	var gun: MeshInstance3D = actor._shotgun
+	_check(actor._kind == &"rifle" and gun.is_visible_in_tree()
+			and gun.material_override.get_shader_parameter("level") == settings.lobby_level, "Lobby starts with an Evo rifle")
+	var caption := false
+	for label: Label in _lobby._menu.find_children("*", "Label", true, false):
+		var content := label.text.to_upper()
+		if content.contains("GLACIER FANG") or content.contains("AK-47") or content.contains("LV."):
+			caption = true
+	_check(not caption, "Lobby omits the Evo name and level")
+	stage._time = 3.0
+	stage._process(0.0)
+	var idle := gun.rotation
+	stage._process(2.75)
+	var inspect := gun.rotation
+	stage._process(5.0)
+	_check(idle.distance_to(inspect) > 0.25 and gun.rotation.distance_to(inspect) < 0.05,
+			"operator lifts the weapon every five seconds")
 	await _capture("port")
+	settings.show_in_lobby(&"", 0)
+	_lobby._sync_stage()
+	_check(actor.unarmed and actor._shotgun == null and not gun.visible
+			and rig.get_bone_pose_scale(actor.prop).length() < 0.002, "Show in Lobby off hides both Evo and standard guns")
+	await _capture("unarmed")
+	settings.show_in_lobby(&"sniper", 4)
+	_lobby._sync_stage()
+	var finish: ShaderMaterial = actor._shotgun.material_override
+	_check(actor._kind == &"sniper" and actor._shotgun.is_visible_in_tree()
+			and finish.get_shader_parameter("level") == 4
+			and finish.get_shader_parameter("accent") == settings.Evo.accent(&"sniper"), "Selected model and finish restored")
+	settings.show_in_lobby(&"rifle", settings.Evo.EFFECTS.size())
+	_lobby._sync_stage()
 	_press("PRACTICE SETUP")
 	_press("blue_size_2")
 	_press("red_size_3")
