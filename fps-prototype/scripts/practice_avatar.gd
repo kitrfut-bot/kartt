@@ -8,6 +8,7 @@ var _shoot_left := 0.0
 var _reload_duration := 0.0
 var _fall_start := Transform3D.IDENTITY
 var _fall_time := 0.0
+var _kit: MeshInstance3D
 
 func setup(player: Player) -> void:
 	_player = player
@@ -51,7 +52,9 @@ func _on_death(_killer: Combatant) -> void:
 func _process(delta: float) -> void:
 	if not _player:
 		return
-	visible = _player.third_person
+	visible = _player.third_person and not _player.shoulder_blocked
+	if _kit and not _player.healing:
+		_kit.hide()
 	if _player.dead:
 		_fall_time = minf(1.0, _fall_time + delta / 0.4)
 		var fall := -PI * 0.5 if _fall_start.origin.z > 0.0 else PI * 0.5
@@ -60,14 +63,20 @@ func _process(delta: float) -> void:
 		return
 	crawling = _player.knocked
 	reviving = is_instance_valid(_player.revive_target)
+	unarmed = _player.weapons.unarmed
+	heal_progress = _player.heal_progress
+	turn_rate = _player.look_velocity.x
 	transform = PRONE if crawling else Transform3D.IDENTITY
 	_shoot_left = maxf(0.0, _shoot_left - delta)
-	if _reload_duration > 0.0 and not crawling and not reviving:
+	if crawling or reviving or unarmed or _player.healing:
+		_finish_reload()
+	elif _reload_duration > 0.0:
 		reload_progress = minf(1.0, reload_progress + delta / _reload_duration)
 	if not visible:
 		_shot_age = 1.0
 		_aim = 0.0
 		_revive = 0.0
+		_turn = 0.0
 		_travel = Vector3.ZERO
 		_kick = 0.0
 		_hit = 0.0
@@ -77,3 +86,19 @@ func _process(delta: float) -> void:
 	var aiming := _player.weapons.ads_amount > 0.05 or _shoot_left > 0.0
 	var motion := Vector3.ZERO if _player.frozen else _player.velocity * _player.global_basis
 	animate(delta, motion, aiming and _reload_duration <= 0.0, 1.0)
+	if _player.healing and not crawling and not reviving:
+		_show_kit()
+
+func _show_kit() -> void:
+	if not _kit:
+		# Share the viewmodel mesh but respect world depth and lighting.
+		_kit = MeshInstance3D.new()
+		_kit.mesh = WeaponController.medkit_mesh()
+		var finish := StandardMaterial3D.new()
+		finish.vertex_color_use_as_albedo = true
+		finish.vertex_color_is_srgb = true
+		_kit.material_override = finish
+		add_child(_kit)
+	_kit.show()
+	_kit.position = rig.get_bone_pose(_arms[5]).origin + Vector3(0.085, -0.055, 0.025)
+	_kit.rotation = Vector3(-0.18, 0.38, 0.09 * sin(heal_progress * TAU * 3.0))
