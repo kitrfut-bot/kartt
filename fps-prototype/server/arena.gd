@@ -174,6 +174,8 @@ func _update_phase() -> void:
 			actor.frozen = sim.phase != Phase.LIVE
 	for human in _humans.values():
 		human.gear.active = sim.phase == Phase.LIVE
+		if not human.gear.active:
+			human.body.heal_progress = 0.0
 	_network_clock = 1.0 / SNAPSHOT_HZ
 
 func _shot(point: Vector3, key: int) -> void:
@@ -235,6 +237,7 @@ func state() -> Dictionary:
 			var c: Human = _humans[k]
 			var w := c.body.weapons
 			row.merge({"ack":c.ack, "pitch":c.body._pitch, "weapon":str(w.current().id), "evo":_finishes[k].get(w.current().id, 0), "ads":w.ads_amount,
+				"unarmed":w.unarmed, "medkits":c.body.medkits, "heal":c.body.heal_progress,
 				"mag":w.mag(), "reserve":w.reserve(), "reload":w._reload_left if w.is_reloading() else 0,
 				"bleed":a.bleed_left, "coins":sim.coins[k], "gear":sim.gear[k], "grenades":c.gear.grenades,
 				"ready":_ready_buy.has(k), "rebuy":sim.rebuy_cost(k), "kills":sim.stat(k, "kills"),

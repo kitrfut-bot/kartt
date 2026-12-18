@@ -1,7 +1,7 @@
 class_name HUD
 extends CanvasLayer
 ## Built in code with anchors and containers so it scales to any window shape. Driven by signals
-## and by the match manager; nothing here polls the game each frame except the crosshair.
+## and by the match manager, with live crosshair and recovery updates.
 
 signal resume_requested
 signal restart_requested
@@ -61,7 +61,11 @@ var _game: Control
 var _over_stats: Label
 var _resume_button: Button
 var _restart_button: Button
+var _rack := preload("res://scripts/weapon_rack.gd").new()
 var _ammo_box: Panel
+var _touch := false
+var _medkit: Label
+var _heal_bar: ProgressBar
 var _charges: Label
 var _damage_flash := 0.0
 var _hp_frac := 1.0
@@ -80,6 +84,7 @@ func bind(player: Player) -> void:
 	player.armor_changed.connect(_on_armor_changed)
 	player.damaged.connect(_on_damaged)
 	var w := player.weapons
+	_rack.weapons = w
 	w.ammo_changed.connect(_on_ammo_changed)
 	w.weapon_switched.connect(_on_weapon)
 	w.frost_traced.connect(_on_frost_trail)
@@ -92,12 +97,12 @@ func bind(player: Player) -> void:
 	_on_armor_changed(player.armor, player.max_armor)
 	w.emit_state()
 
-## On touch devices the bottom-right belongs to the fire buttons, so ammo moves under the coins.
 func set_touch_layout(on: bool) -> void:
-	_ammo_box.anchor_top = 0.0 if on else 1.0
-	_ammo_box.anchor_bottom = _ammo_box.anchor_top
-	_ammo_box.offset_top = 87 if on else -111
-	_ammo_box.offset_bottom = _ammo_box.offset_top + 83
+	_touch = on
+	_ammo_box.visible = not on and _rack.active != WeaponController.FISTS
+	_medkit.visible = not on
+	_charges.offset_left = -87 if on else -176
+	_charges.offset_right = _charges.offset_left + 174
 
 # ------------------------------------------------------------------ match display
 
@@ -178,8 +183,11 @@ func add_feed(text: String, color: Color) -> void:
 	line.add_theme_color_override("font_color", color)
 	_feed_line(line)
 
-func _on_weapon(_index: int, label: String) -> void:
-	if not _player.frozen and not _weapon_label.text.is_empty() and _weapon_label.text != label:
+func _on_weapon(index: int, label: String) -> void:
+	_rack.active = index
+	_rack.queue_redraw()
+	_ammo_box.visible = not _touch and not _player.weapons.unarmed
+	if not _player.weapons.unarmed and not _player.frozen and not _weapon_label.text.is_empty() and _weapon_label.text != label:
 		_local_fx(&"switch")
 	_weapon_label.text = label
 
@@ -227,20 +235,19 @@ func add_elimination(killer: String, victim: String, weapon: String, head: bool,
 	line.add_child(UI.label(victim, 21))
 	_feed_line(plate)
 	if Evo.unlocked(level, &"feed"):
-		_frost.style_feed(plate, Evo.accent(id))
+		_frost.style_feed(plate, id)
 		if last:
 			_finisher_time = 0.94
 	if local_enemy_kill and level > 0:
-		var tint := Evo.accent(id)
 		if last:
 			_frost.stop(&"confirm")
-			_frost.play(&"final", tint)
+			_frost.play_signature(&"final", id)
 			var crown := Evo.unlocked(level, &"quatra")
 			if crown:
-				_frost.play(&"quatra", tint)
+				_frost.play_signature(&"quatra", id)
 			_finisher_time = FrostEffects.LIFE[&"quatra" if crown else &"final"] * 0.78
 		elif Evo.unlocked(level, &"confirm"):
-			_frost.play(&"confirm", tint)
+			_frost.play_signature(&"confirm", id)
 
 func _draw_feed_icon(icon: Control, key: String) -> void:
 	if key == "pistol":
@@ -378,6 +385,8 @@ func _on_damaged(_amount: float, from_pos: Vector3) -> void:
 
 func _on_ammo_changed(mag: int, reserve: int, _weapon_name: String) -> void:
 	_ammo_label.text = "%d / %s" % [mag, "∞" if reserve < 0 else str(reserve)]
+	_rack.ammo = _ammo_label.text
+	_rack.queue_redraw()
 	_ammo_label.add_theme_color_override("font_color", Color(1, 0.35, 0.3) if mag == 0 else Color.WHITE)
 
 func _on_reload_finished() -> void:
@@ -404,6 +413,10 @@ func _on_spread_changed(deg: float) -> void:
 func _process(delta: float) -> void:
 	if _player == null:
 		return
+	_medkit.text = "H   MEDKIT   %d" % _player.medkits
+	_heal_bar.visible = _player.healing
+	if _player.healing:
+		_heal_bar.value = _player.heal_progress
 	_reticle.ads_amount = _player.weapons.ads_amount
 	_reticle.scope_amount = _player.weapons.scope_amount() if not _player.dead else 0.0
 	_reticle.player_pos = _player.global_position
@@ -473,6 +486,7 @@ func _build() -> void:
 	_reticle = Reticle.new()
 	_reticle.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_combat.add_child(_reticle)
+	_combat.add_child(_frost)
 
 	var top := UI.panel(Color("171b16c9"))
 	UI.place(_combat, top, -202, 18, 404, 63, 0.5)
@@ -509,8 +523,17 @@ func _build() -> void:
 	_armor_bar = _bar(BLUE, Vector2(198, 6))
 	UI.place(status, _armor_bar, 111, 20, 198, 6)
 	_charges = UI.label("", 21, UI.BOLD, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	UI.place(_combat, _charges, -168, -67, 336, 43, 0.5, 1.0)
+	UI.place(_combat, _charges, -176, -67, 174, 43, 0.5, 1.0)
 	_charges.add_theme_stylebox_override("normal", UI.box(Color("151915bc")))
+	_medkit = UI.label("", 20, UI.BOLD, Color("b9ffd4"), HORIZONTAL_ALIGNMENT_CENTER)
+	_medkit.add_theme_stylebox_override("normal", UI.box(Color("151915bc")))
+	UI.place(_combat, _medkit, 4, -67, 170, 43, 0.5, 1.0)
+	_heal_bar = _bar(Color("6be7a9"), Vector2(220, 8))
+	_heal_bar.step = 0.0
+	UI.place(_combat, _heal_bar, -110, 66, 220, 8, 0.5, 0.5)
+	UI.place(_heal_bar, _label("USING MEDKIT", 21, HORIZONTAL_ALIGNMENT_CENTER), 0, -34, 220, 32)
+	_heal_bar.hide()
+	UI.place(_combat, _rack, _rack.OFFSET.x, _rack.OFFSET.y, _rack.SIZE.x, _rack.SIZE.y, 1.0)
 	_ammo_box = UI.panel(Color("151915b8"))
 	UI.place(_combat, _ammo_box, -247, -111, 213, 83, 1.0, 1.0)
 	_weapon_label = UI.label("", 19, UI.BOLD, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -550,7 +573,6 @@ func _build() -> void:
 	_buy_panel.hide()
 	_round_panel = _overlay(_game)
 	_round_panel.add_child(_round_board)
-	_combat.add_child(_frost)
 	_build_menus()
 
 func _build_menus() -> void:
