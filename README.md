@@ -10,9 +10,11 @@ Open **fps-prototype/project.godot** in **Godot 4.7 stable** (GL Compatibility) 
 
 Open **Weapons** in the lobby, select a gun, then choose **Lv. 1–7**. Drag the model to rotate it, tap **Preview** to replay the selected effect, then **Equip** to save that level for the gun. **Remove** restores its standard finish. All levels are available immediately.
 
-Every equipped Winter Evo skin has a glowing reload animation, ice trails and a crystal burst on enemy eliminations. Eliminating the last standing opponent triggers **Final Shot** in every team size, including 1v1. A knock alone does not count.
+Check **Show in Lobby** to have the center operator hold that gun and level. Uncheck it to holster the gun. This choice is saved separately from the finish you equip in matches.
 
-Higher levels add the switch animation, shot burst, hit effect, animated kill feed, elimination medal and the **Quatra** crown on Final Shot. Skins are cosmetic in both Play with Bots and Custom. In Custom, other players see your finish, trails and elimination crystals. Players still buy their loadouts normally.
+Every equipped Evo skin has a glowing reload animation, ice trails and its own elimination effect. Eliminating the last standing opponent triggers **Final Shot** in every team size, including 1v1. A knock alone does not count.
+
+Preview **Lv. 5** for the animated kill feed, **Lv. 6** for the elimination medal and **Lv. 7** for the **Quatra** final takedown. Each gun has a different animation: AK-47 lightning, UMP soundwaves, AWM eclipse, M590 eruption, M1887 firebird, MAG-7 lotus and pistol prism. Skins are cosmetic in both Play with Bots and Custom. In Custom, other players see your finish, trails and elimination effects. Players still buy their loadouts normally.
 
 To move the level-7 announcement, go to **Settings → Controls → Edit HUD**. Drag **Quatra**, adjust **Size**, then choose **Apply**. The crown and Final Shot label move together. **Reset** restores the default HUD layout after you apply it.
 
