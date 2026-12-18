@@ -23,6 +23,7 @@ var _status := UI.label("", 20, UI.BOLD, ICE, HORIZONTAL_ALIGNMENT_RIGHT)
 var _ability := UI.label("", 30, UI.DISPLAY, PAPER)
 var _detail := UI.label("", 21, UI.BODY, MUTED)
 var _equip: Button
+var _lobby: Button
 var _guns: Array[Button] = []
 var _levels: Array[Button] = []
 var _id := &"rifle"
@@ -54,6 +55,13 @@ func _ready() -> void:
 	UI.place(_page, _tier, 966, 91, 231, 53)
 	UI.place(_page, _status, 895, 132, 302, 36)
 	_build_stage()
+	_lobby = UI.button("", _toggle_lobby)
+	_lobby.accessibility_name = "Show in Lobby"
+	_lobby.toggle_mode = true
+	_lobby.draw.connect(_draw_lobby_check)
+	UI.place(_lobby, UI.label("SHOW IN LOBBY", 22), 61, 0, 166, 54)
+	_lobby.name = "ShowInLobby"
+	UI.place(_page, _lobby, 966, 341, 231, 54)
 	UI.place(_page, UI.label("EVOLUTION", 23, UI.BOLD, PAPER), 298, 402, 170, 38)
 	UI.place(_page, UI.label("Each level includes earlier effects", 20, UI.BODY, MUTED, HORIZONTAL_ALIGNMENT_RIGHT), 640, 402, 557, 38)
 	for i in Evo.EFFECTS.size():
@@ -69,8 +77,10 @@ func _ready() -> void:
 	UI.place(_page, preview, 759, 576, 185, 72)
 	_equip = UI.button("EQUIP", _equip_skin, true, 29, "check")
 	UI.place(_page, _equip, 962, 576, 236, 72)
+	if Settings.lobby_gun != &"":
+		_id = Settings.lobby_gun
 	_select_gun(_id)
-	_guns[0].grab_focus()
+	_guns[Evo.SKINS.keys().find(_id)].grab_focus()
 
 func _add_gun(id: StringName) -> void:
 	var i := _guns.size()
@@ -129,7 +139,7 @@ func _select_gun(id: StringName) -> void:
 	_accent = Evo.accent(id)
 	_yaw = 0.0
 	_skin.text = Evo.SKINS[id][0].to_upper()
-	var saved := Settings.evo_level(id)
+	var saved := Settings.lobby_level if Settings.lobby_gun == id else Settings.evo_level(id)
 	_select_level(saved if saved > 0 else Evo.EFFECTS.size(), false)
 
 func _select_level(level: int, replay := true) -> void:
@@ -162,6 +172,11 @@ func _refresh() -> void:
 	_status.text = "EQUIPPED   •   LV. %d" % saved if saved else ""
 	_ability.text = Evo.TITLES[_level - 1].to_upper()
 	_detail.text = Evo.DETAILS[_level - 1]
+	if _level >= 5:
+		_detail.text = "%s   /   %s" % [Evo.SIGNATURES[_id], _detail.text]
+	var shown := Settings.lobby_gun == _id and Settings.lobby_level == _level
+	_lobby.set_pressed_no_signal(shown)
+	_style(_lobby, shown)
 	_equip.text = "REMOVE" if saved == _level else "EQUIP"
 	_equip.icon = null if saved == _level else UI.icon("check")
 	_equip.alignment = HORIZONTAL_ALIGNMENT_CENTER if saved == _level else HORIZONTAL_ALIGNMENT_LEFT
@@ -177,13 +192,24 @@ func _style(button: Button, active: bool) -> void:
 	button.add_theme_stylebox_override("focus", UI.box(Color.TRANSPARENT, Color("d4f7ff66")))
 	button.queue_redraw()
 
+func _draw_lobby_check() -> void:
+	var box := Rect2(22, 15, 24, 24)
+	_lobby.draw_rect(box, _accent, _lobby.button_pressed, -1 if _lobby.button_pressed else 2)
+	if _lobby.button_pressed:
+		_lobby.draw_texture_rect(UI.icon("check"), box.grow(-2), false, Color("101a28"))
+
+func _toggle_lobby() -> void:
+	var shown := Settings.lobby_gun == _id and Settings.lobby_level == _level
+	Settings.show_in_lobby(&"" if shown else _id, _level)
+	_refresh()
+
 func _equip_skin() -> void:
 	var remove := Settings.evo_level(_id) == _level
 	Settings.equip_evo(_id, 0 if remove else _level)
 	_refresh()
 	_effects.clear()
 	if not remove:
-		_effects.play(&"confirm", _accent, "EQUIPPED")
+		_effects.play_signature(&"confirm", _id, "EQUIPPED")
 		SFX.play(&"equip")
 
 func _preview() -> void:
@@ -198,9 +224,12 @@ func _preview() -> void:
 	else:
 		if _level == 3:
 			_effects.trail(_effects.size * Vector2(0.16, 0.72), _effects.size * 0.5, _accent)
-		elif _level == 7:
-			_effects.play(&"final", _accent)
-		_effects.play(Evo.EFFECTS[_level - 1], _accent)
+		if _level == 7:
+			_effects.play_signature(&"final", _id)
+		if _level >= 5:
+			_effects.play_signature(Evo.EFFECTS[_level - 1], _id)
+		else:
+			_effects.play(Evo.EFFECTS[_level - 1], _accent)
 
 func _process(delta: float) -> void:
 	_time += delta
