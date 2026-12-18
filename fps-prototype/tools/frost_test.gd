@@ -26,6 +26,20 @@ func _ready() -> void:
 	check(data.size() == 1 and data.get(&"rifle") == 7, "cosmetic roster accepts only valid catalog levels")
 	var menu := Gallery.new()
 	add_child(menu)
+	var toggle := menu.find_child("ShowInLobby", true, false) as Button
+	check(toggle.button_pressed, "Glacier Fang shown by default")
+	menu._select_gun(&"sniper")
+	menu._select_level(4, false)
+	check(not toggle.button_pressed, "lobby selection follows the displayed weapon and level")
+	toggle.pressed.emit()
+	Settings.save(path)
+	toggle.pressed.emit()
+	check(Settings.lobby_gun == &"" and not toggle.button_pressed, "lobby gun can be hidden")
+	config.load(path)
+	Settings.restore(config)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	check(Settings.lobby_gun == &"sniper" and Settings.lobby_level == 4 and Settings.evo_level(&"sniper") == 0,
+			"lobby preview persists without changing match skins")
 	for id in Catalog.WEAPON_IDS + [Catalog.SIDEARM_ID]:
 		menu.find_child(id, true, false).pressed.emit()
 		var complete := true
