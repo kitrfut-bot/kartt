@@ -49,13 +49,17 @@ func _ready() -> void:
 	_slider(_pages[2], 0, "Look sensitivity", "sensitivity", 0.3, 2.0)
 	_slider(_pages[2], 1, "Camera shake", "shake")
 	_slider(_pages[2], 2, "Field of view", "fov", 65, 95, 1)
-	UI.place(_pages[2], UI.label("Aim assist   /   Touch & gamepad", 25, UI.BODY), 526, 10, 452, 42)
+	UI.place(_pages[2], UI.label("Aim assist   /   Touch & gamepad", 25, UI.BODY), 526, 4, 452, 42)
 	_assist = UI.button("", _cycle_assist, false, 25)
 	_assist.name = "AimAssist"
-	UI.place(_pages[2], _assist, 526, 63, 458, 66)
-	UI.place(_pages[2], UI.label("Touch controls & Quatra", 25, UI.BODY), 526, 169, 452, 42)
+	UI.place(_pages[2], _assist, 526, 48, 458, 60)
+	UI.place(_pages[2], UI.label("Joystick", 25, UI.BODY), 526, 118, 452, 42)
+	_choices(_pages[2], ["Dynamic", "Fixed"], int(Settings.fixed_joystick), Rect2(526, 162, 458, 60), func(i: int) -> void:
+		Settings.fixed_joystick = i == 1
+		Settings.controls_changed.emit())
+	UI.place(_pages[2], UI.label("Touch controls & Quatra", 25, UI.BODY), 526, 232, 452, 42)
 	_edit = UI.button("EDIT HUD", _open_editor, true, 26, "pad")
-	UI.place(_pages[2], _edit, 526, 222, 458, 76)
+	UI.place(_pages[2], _edit, 526, 276, 458, 60)
 	add_child(_editor)
 	_editor.closed.connect(_close_editor)
 	_select_tab(0)
@@ -109,7 +113,7 @@ func _build_graphics() -> void:
 	UI.place(page, UI.label("Quality preset", 25, UI.BODY), 0, 4, 340, 42)
 	_description = UI.label(DETAILS[Settings.quality], 22, UI.BODY, UI.MUTED)
 	UI.place(page, _description, 0, 133, 984, 46)
-	_choices(Settings.PRESETS, Settings.quality, 55, func(i: int) -> void:
+	_choices(page, Settings.PRESETS, Settings.quality, Rect2(0, 55, 984, 69), func(i: int) -> void:
 		Settings.quality = i
 		_description.text = DETAILS[i]
 		Settings.apply_graphics())
@@ -118,12 +122,12 @@ func _build_graphics() -> void:
 	var rates: Array[String] = []
 	for fps in Settings.FRAME_LIMITS:
 		rates.append("%d FPS" % fps)
-	_choices(rates, Settings.FRAME_LIMITS.find(Settings.frame_limit), 268, func(i: int) -> void:
+	_choices(page, rates, Settings.FRAME_LIMITS.find(Settings.frame_limit), Rect2(0, 268, 984, 69), func(i: int) -> void:
 		Settings.frame_limit = Settings.FRAME_LIMITS[i]
 		Settings.apply_graphics())
 
-func _choices(values: Array, current: int, y: int, select: Callable) -> void:
-	var width := 995.0 / values.size()
+func _choices(page: Control, values: Array, current: int, rect: Rect2, select: Callable) -> void:
+	var width := (rect.size.x + 11.0) / values.size()
 	var group := ButtonGroup.new()
 	for i in values.size():
 		var b := UI.button(values[i].to_upper(), select.bind(i), i == current)
@@ -131,7 +135,7 @@ func _choices(values: Array, current: int, y: int, select: Callable) -> void:
 		b.button_group = group
 		b.button_pressed = i == current
 		b.toggled.connect(func(active: bool) -> void: UI.decorate(b, active))
-		UI.place(_pages[0], b, i * width, y, width - 11, 69)
+		UI.place(page, b, rect.position.x + i * width, rect.position.y, width - 11, rect.size.y)
 
 func _slider(page: Control, index: int, title: String, key: String, low := 0.0, high := 1.0, step := 0.05) -> void:
 	var x := 526 if index >= 3 else 0

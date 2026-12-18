@@ -1,0 +1,55 @@
+extends Control
+## TouchControls routes taps through the same rectangles used for drawing.
+
+const Evo := preload("res://scripts/frost_evo.gd")
+const SILHOUETTES := preload("res://art/frost/silhouettes.png")
+const ACTIONS := [&"weapon_1", &"weapon_2", &"fists"]
+const SIZE := Vector2(328, 83)
+const OFFSET := Vector2(-356, 90)
+const SLOTS := [Rect2(0, 0, 119, 83), Rect2(125, 0, 119, 83), Rect2(250, 0, 78, 83)]
+const INACTIVE := Color("101822c9")
+const SELECTED := Color("3c3023eb")
+
+var weapons: WeaponController
+var active := 0
+var ammo := ""
+
+static func action_at(pos: Vector2, screen: Vector2, loadout: WeaponController) -> StringName:
+	var local := pos - Vector2(screen.x, 0) - OFFSET
+	for i in SLOTS.size():
+		if (i == 2 or i < loadout.weapons.size()) and SLOTS[i].has_point(local):
+			return ACTIONS[i]
+	return &""
+
+func _draw() -> void:
+	if not weapons:
+		return
+	for i in SLOTS.size():
+		var fists := i == 2
+		if not fists and i >= weapons.weapons.size():
+			continue
+		var rect: Rect2 = SLOTS[i]
+		var selected := i == active
+		var ink := GameUI.GOLD if selected else GameUI.PAPER
+		draw_rect(rect, SELECTED if selected else INACTIVE)
+		draw_rect(rect.grow(-1), ink if selected else Color("cbdbe54d"), false, 2 if selected else 1)
+		var pos := rect.position
+		draw_string(GameUI.BOLD, pos + Vector2(8, 20), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ink)
+		var label := "FISTS"
+		if fists:
+			_draw_fist(pos + Vector2(22, 14), ink)
+		else:
+			var gun := weapons.weapons[i]
+			var row := Evo.SKINS.keys().find(gun.id)
+			var tint := Evo.accent(gun.id) if Settings.evo_level(gun.id) else ink
+			draw_texture_rect_region(SILHOUETTES, Rect2(pos + Vector2(10, 9), Vector2(102, 42)),
+					Rect2(0, row * 104, 256, 104), tint)
+			label = ammo if selected else gun.display_name.to_upper()
+		draw_string(GameUI.BOLD, pos + Vector2(0, 72), label, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 20, ink)
+
+func _draw_fist(pos: Vector2, ink: Color) -> void:
+	for i in 4:
+		draw_rect(Rect2(pos + Vector2(i * 9, abs(1 - i) * 2), Vector2(7, 14)), ink)
+	draw_colored_polygon(PackedVector2Array([pos + Vector2(0, 18), pos + Vector2(35, 20),
+			pos + Vector2(34, 27), pos + Vector2(26, 36), pos + Vector2(7, 36), pos + Vector2(0, 25)]), ink)
+	draw_line(pos + Vector2(2, 17), pos + Vector2(18, 22), INACTIVE, 3, true)

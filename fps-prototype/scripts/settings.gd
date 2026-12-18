@@ -38,6 +38,7 @@ var voice_volume := 0.85
 var sensitivity := 1.0
 var shake := 0.65
 var fov := 80.0
+var fixed_joystick := false
 
 func _ready() -> void:
 	get_tree().quit_on_go_back = false
@@ -62,6 +63,8 @@ func restore(config: ConfigFile) -> void:
 	sensitivity = _read(config, "sensitivity", sensitivity, 0.3, 2.0)
 	shake = _read(config, "shake", shake)
 	fov = _read(config, "fov", fov, 65.0, 95.0)
+	var fixed: Variant = config.get_value("settings", "fixed_joystick", false)
+	fixed_joystick = fixed is bool and fixed
 
 func _read(config: ConfigFile, key: String, fallback: float, minimum := 0.0, maximum := 1.0) -> float:
 	var value: Variant = config.get_value("settings", key, fallback)
@@ -72,7 +75,7 @@ func _read(config: ConfigFile, key: String, fallback: float, minimum := 0.0, max
 func save(path := PATH) -> void:
 	var config := ConfigFile.new()
 	for key in ["evo_levels", "muted", "quality", "frame_limit", "music_volume", "effects_volume", "ambience_volume",
-			"ui_volume", "voice_volume", "sensitivity", "shake", "fov"]:
+			"ui_volume", "voice_volume", "sensitivity", "shake", "fov", "fixed_joystick"]:
 		config.set_value("settings", key, get(key))
 	if config.save(path) != OK:
 		push_warning("Could not save player preferences.")
