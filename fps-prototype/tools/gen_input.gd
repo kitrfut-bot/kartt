@@ -47,6 +47,8 @@ func _initialize() -> void:
 	_add("weapon_prev", [_mouse(MOUSE_BUTTON_WHEEL_UP), _pad_button(JOY_BUTTON_LEFT_SHOULDER)])
 	_add("weapon_1", [_key(KEY_1)])
 	_add("weapon_2", [_key(KEY_2)])
+	_add("fists", [_key(KEY_3), _pad_button(JOY_BUTTON_RIGHT_STICK)])
+	_add("medkit", [_key(KEY_H), _pad_button(JOY_BUTTON_DPAD_RIGHT)])
 	_add("pause", [_key(KEY_ESCAPE), _pad_button(JOY_BUTTON_START)])
 	_add("debug_toggle", [_key(KEY_F3)])
 	_add("touch_toggle", [_key(KEY_F4)])
