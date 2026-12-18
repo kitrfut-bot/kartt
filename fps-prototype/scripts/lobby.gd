@@ -7,8 +7,10 @@ const WORDMARK := preload("res://art/lobby/wordmark.png")
 const GOLD := Color("ffb329")
 const INK := Color("0a121e")
 const FROST := Color("aeccdc")
-const WIDTH := 500
-const TILE := 243
+const WIDTH := 348
+const TILE := 169
+const MARGIN := 36
+const CENTER := HORIZONTAL_ALIGNMENT_CENTER
 const CHECK := preload("res://art/icons/check.svg")
 
 @onready var _stage: TextureRect = $Stage
@@ -27,6 +29,8 @@ var _sound: Button
 var _online := false
 var _room: Control
 var _weapons: Control
+var _skin: Label
+var _tier: Label
 var _wash := GradientTexture2D.new()
 var _shade := GradientTexture2D.new()
 
@@ -39,16 +43,16 @@ func _ready() -> void:
 	_dashboard = Control.new()
 	_options = Options.new()
 	_setup = PracticeSetup.new()
-	_teams = UI.label("", 25)
-	_target = UI.label("", 25)
+	_teams = UI.label("", 21)
+	_target = UI.label("", 21)
 	_summary = Control.new()
-	_invite = UI.label("Create a room or join with a code", 23, UI.BODY)
+	_invite = UI.label("Create a room or join with a code", 21, UI.BODY, UI.PAPER, CENTER)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	SFX.set_menu(true)
 	_wash.gradient = Gradient.new()
-	_wash.gradient.offsets = PackedFloat32Array([0, 0.46, 0.59, 0.75, 1])
-	_wash.gradient.colors = PackedColorArray([Color("080e19"), Color("0a1624"), Color("0b192ad9"),
-			Color("1020344b"), Color("1b283300")])
+	_wash.gradient.offsets = PackedFloat32Array([0, 0.26, 0.52, 0.74, 1])
+	_wash.gradient.colors = PackedColorArray([Color("091323cc"), Color("12223515"), Color("12223500"),
+			Color("12223516"), Color("0d1a2a95")])
 	_wash.fill_to = Vector2.RIGHT
 	_shade.gradient = Gradient.new()
 	_shade.gradient.colors = PackedColorArray([Color("050c1600"), Color("050c16f8")])
@@ -57,9 +61,8 @@ func _ready() -> void:
 	add_child(_menu)
 	_menu.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_menu.visibility_changed.connect(_sync_stage)
-	_menu.add_child(_dashboard)
-	_dashboard.size = Vector2(WIDTH, 608)
-	_dashboard.draw.connect(_draw_dashboard)
+	_menu.draw.connect(_draw_menu)
+	UI.place(_menu, _dashboard, -WIDTH - MARGIN, -338 - MARGIN, WIDTH, 338, 1, 1)
 	_build_menu()
 	add_child(_options)
 	_options.hide()
@@ -69,84 +72,105 @@ func _ready() -> void:
 	resized.connect(_layout)
 	_layout()
 	_update_practice()
+	_sync_stage()
 
 func _sync_stage() -> void:
 	_stage.visible = _menu.visible
 	_stage.set_process(_menu.visible)
 
+	if not _menu.visible:
+		return
+	_stage.show_weapon(Settings.lobby_gun, Settings.lobby_level)
+	var armed := Settings.lobby_gun != &""
+	_skin.visible = armed
+	_tier.visible = armed
+	if armed:
+		_skin.text = Settings.Evo.SKINS[Settings.lobby_gun][0].to_upper()
+		_tier.text = "WINTER EVO    /    LV. %02d" % Settings.lobby_level
+		_tier.add_theme_color_override("font_color", Settings.Evo.accent(Settings.lobby_gun))
+
 func _layout() -> void:
-	var margin := roundf(62 + (size.x - 1280) * 0.20)
-	_dashboard.position = Vector2(margin, roundf((size.y - _dashboard.size.y) / 2))
-	var height := minf(size.y, size.x * 0.63)
+	var height := minf(size.y, size.x * 0.58)
 	_stage.size = Vector2(height * 4 / 3, height)
-	_stage.position = Vector2(roundf(size.x * 0.725 - _stage.size.x / 2), size.y - height)
+	_stage.position = Vector2(roundf((size.x - _stage.size.x) / 2), size.y - height)
 	queue_redraw()
 
 func _draw() -> void:
-	var w := maxf(size.y * 12 / 7, size.x * 0.8)
-	var center := size.x * 0.725
-	draw_rect(Rect2(Vector2.ZERO, size), INK)
-	draw_texture_rect(MAPS[Settings.practice.map_id], Rect2(center - w / 2, 0, w, size.y), false)
-	draw_texture_rect(_wash, Rect2(0, 0, center, size.y), false)
-	draw_texture_rect(_shade, Rect2(0, size.y * 0.72, size.x, size.y * 0.28), false)
+	var map: Texture2D = MAPS[Settings.practice.map_id]
+	var extent := map.get_size() * maxf(size.x / map.get_width(), size.y / map.get_height())
+	draw_texture_rect(map, Rect2((size - extent) / 2, extent), false)
+	draw_texture_rect(_wash, Rect2(Vector2.ZERO, size), false)
+	draw_texture_rect(_shade, Rect2(0, size.y * 0.42, size.x, size.y * 0.58), false)
 
-func _draw_dashboard() -> void:
+func _draw_menu() -> void:
+	_menu.draw_texture_rect(_shade, Rect2(0, size.y - 155, size.x, 155), false)
+	_menu.draw_texture_rect(WORDMARK, Rect2(MARGIN, 37, 309, 54), false)
 	for i in 3:
-		var x := 4 + 8 * i
-		_dashboard.draw_line(Vector2(x, -13), Vector2(x + 5, -30), GOLD, 4, true)
-	_dashboard.draw_texture_rect(WORDMARK, Rect2(0, 0, WIDTH, 88), false)
-	for y in [126, 270]:
-		_dashboard.draw_line(Vector2(75, y), Vector2(WIDTH, y), Color("bddcf047"), 1)
-		_dashboard.draw_line(Vector2(WIDTH - 30, y), Vector2(WIDTH, y), GOLD, 2)
+		var x := MARGIN + 3 + 8 * i
+		_menu.draw_line(Vector2(x, 118), Vector2(x + 5, 102), GOLD, 4, true)
 
 func _build_menu() -> void:
-	var d := _dashboard
-	UI.place(d, UI.label("DEV BY MIZAN", 24, UI.BOLD, GOLD), 34, -41, 240, 38)
-	UI.place(d, UI.label("MODE", 23, UI.BOLD, FROST), 0, 106, 75, 40)
+	UI.place(_menu, UI.label("DEV BY MIZAN", 20, UI.BOLD, GOLD), MARGIN + 34, 94, 240, 34)
+	_tier = UI.label("", 21)
+	_skin = UI.label("", 42, UI.DISPLAY)
+	UI.place(_menu, _tier, MARGIN, -215, WIDTH, 32, 0, 1)
+	UI.place(_menu, _skin, MARGIN, -188, WIDTH, 56, 0, 1)
+	var weapons := UI.button("WEAPONS", _open_weapons, false, 24, "swap")
+	_glass(weapons)
+	UI.place(_menu, weapons, MARGIN, -116, TILE, 80, 0, 1)
+	var character := UI.button("CHARACTER", func(): pass, false, 23)
+	character.disabled = true
+	character.tooltip_text = "Character selection is locked"
+	character.add_theme_stylebox_override("disabled", UI.box(Color("101e2de0"), Color("b8d8ed44")))
+	character.add_theme_color_override("font_disabled_color", Color("a6b6c4"))
+	character.add_theme_constant_override("outline_size", 0)
+	character.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	character.get_theme_stylebox("disabled").content_margin_right = 18
+	character.draw.connect(_draw_lock.bind(character))
+	UI.place(_menu, character, MARGIN + TILE + 10, -116, TILE, 80, 0, 1)
+	_sound = UI.button("", _mute, false, 29, "speaker")
+	_sound.tooltip_text = "Toggle sound"
+	_update_sound_icon()
+	_glass(_sound)
+	UI.place(_menu, _sound, -MARGIN - 136, 32, 62, 62, 1.0)
+	var settings := UI.button("", _options.open.bind(_menu), false, 28, "gear")
+	settings.name = "SETTINGS"
+	settings.tooltip_text = "Settings"
+	_glass(settings)
+	UI.place(_menu, settings, -MARGIN - 62, 32, 62, 62, 1.0)
 	for i in 2:
 		var title := "PLAY WITH BOTS" if i == 0 else "CUSTOM"
 		var mode := _tile(title, _select_mode.bind(i), i, false)
 		_modes.append(mode)
-		UI.place(mode, UI.symbol("pad" if i == 0 else "group"), 17, 24, 36, 36)
-		UI.place(mode, UI.label(title, 25), 68, 11, 160, 36)
-		UI.place(mode, UI.label("Offline" if i == 0 else "Online with friends", 19, UI.BODY, FROST),
-				68, 43, 170, 32)
-	UI.place(d, UI.label("MAP", 23, UI.BOLD, FROST), 0, 250, 75, 40)
+		UI.place(mode, UI.symbol("pad" if i == 0 else "group"), 12 if i == 0 else 25, 18, 26, 26)
+		UI.place(mode, UI.label(title, 20), 45 if i == 0 else 60, 0, 126, 62)
 	for i in MAPS.size():
 		var title: String = PracticeRules.ARENAS[i]
 		var arena := _tile(title, _select_arena.bind(i), i, true)
 		_arenas.append(arena)
-		var caption := UI.label(title.to_upper(), 30, UI.DISPLAY)
-		UI.place(arena, caption, 17, 79, 206, 47)
-	UI.place(d, _summary, 0, 443, WIDTH, 62)
-	UI.place(_summary, UI.symbol("group", GOLD), 0, 18, 27, 27)
-	UI.place(_summary, _teams, 37, 0, 64, 62)
-	UI.place(_summary, UI.symbol("cup", GOLD), 106, 18, 26, 26)
-	UI.place(_summary, _target, 143, 0, 130, 62)
-	var practice := UI.button("PRACTICE SETUP", _setup.open.bind(_menu), false, 23)
+		UI.place(arena, UI.label(title.to_upper(), 25, UI.DISPLAY), 12, 45, 145, 42)
+	UI.place(_dashboard, _summary, 0, 176, WIDTH, 60)
+	UI.place(_summary, UI.symbol("group", GOLD), 0, 18, 23, 23)
+	UI.place(_summary, _teams, 30, 0, 57, 60)
+	UI.place(_summary, UI.symbol("cup", GOLD), 82, 18, 23, 23)
+	UI.place(_summary, _target, 111, 0, 87, 60)
+	var practice := UI.button("PRACTICE SETUP", _setup.open.bind(_menu), false, 19)
 	_glass(practice)
-	UI.place(_summary, practice, 303, 0, 197, 62)
-	UI.place(d, _invite, 0, 443, WIDTH, 62)
-	_play = UI.button("PLAY", _start, true, 47, "play")
+	UI.place(_summary, practice, 204, 4, 144, 52)
+	UI.place(_dashboard, _invite, 0, 176, WIDTH, 60)
+	_play = UI.button("PLAY", _start, true, 44, "play")
 	_play.add_theme_font_override("font", UI.DISPLAY)
 	_play.add_theme_stylebox_override("normal", UI.box(GOLD))
 	_play.add_theme_stylebox_override("hover", UI.box(Color("ffc54d")))
 	_play.add_theme_stylebox_override("pressed", UI.box(Color("e6981c")))
 	_play.draw.connect(_draw_play)
-	UI.place(d, _play, 0, 522, WIDTH, 86)
-	var weapons := UI.button("WEAPONS", _open_weapons, false, 24, "swap")
-	_glass(weapons)
-	UI.place(_menu, weapons, -380, 30, 188, 62, 1.0)
-	_sound = UI.button("", _mute, false, 29, "speaker")
-	_sound.tooltip_text = "Toggle sound"
-	_update_sound_icon()
-	_glass(_sound)
-	UI.place(_menu, _sound, -178, 30, 62, 62, 1.0)
-	var settings := UI.button("", _options.open.bind(_menu), false, 28, "gear")
-	settings.name = "SETTINGS"
-	settings.tooltip_text = "Settings"
-	_glass(settings)
-	UI.place(_menu, settings, -104, 30, 62, 62, 1.0)
+	UI.place(_dashboard, _play, 0, 258, WIDTH, 80)
+
+func _draw_lock(button: Button) -> void:
+	var color := Color("a6b6c4")
+	button.draw_arc(Vector2(28, 37), 7, PI, TAU, 16, color, 3, true)
+	button.draw_rect(Rect2(17, 37, 22, 16), color)
+	button.draw_circle(Vector2(28, 44), 2.5, INK)
 
 func _glass(b: Button) -> void:
 	b.add_theme_stylebox_override("normal", UI.box(Color("142234da"), Color("b8d8ed5f")))
@@ -166,21 +190,21 @@ func _tile(title: String, action: Callable, index: int, is_map: bool) -> Button:
 	b.toggle_mode = true
 	_glass(b)
 	b.draw.connect(_draw_tile.bind(b, index, is_map))
-	UI.place(_dashboard, b, index * (TILE + 14), 294 if is_map else 150, TILE, 134 if is_map else 86)
+	UI.place(_dashboard, b, index * (TILE + 10), 73 if is_map else 0, TILE, 90 if is_map else 62)
 	return b
 
 func _draw_tile(b: Button, index: int, is_map: bool) -> void:
 	var box := Rect2(Vector2.ZERO, b.size)
 	if is_map:
 		b.draw_texture_rect_region(MAPS[index], box.grow(-1), Rect2(430, 50, 940, 515))
-		b.draw_texture_rect(_shade, Rect2(0, 32, TILE, 102), false)
+		b.draw_texture_rect(_shade, Rect2(0, 0, TILE, 90), false)
 	if b.button_pressed:
 		if not is_map:
 			b.draw_rect(box, Color("ffb42a29"))
 		b.draw_rect(box.grow(-1.5), GOLD, false, 3)
-		b.draw_colored_polygon(PackedVector2Array([Vector2(TILE - 36, 1), Vector2(TILE - 1, 1),
-				Vector2(TILE - 1, 36)]), GOLD)
-		b.draw_texture_rect(CHECK, Rect2(TILE - 20, 3, 17, 17), false, INK)
+		b.draw_colored_polygon(PackedVector2Array([Vector2(TILE - 26, 1), Vector2(TILE - 1, 1),
+				Vector2(TILE - 1, 26)]), GOLD)
+		b.draw_texture_rect(CHECK, Rect2(TILE - 15, 3, 12, 12), false, INK)
 
 func _select_mode(index: int) -> void:
 	_online = index == 1
