@@ -11,6 +11,10 @@ const SKINS := {
 	&"mag7": ["Polar Bloom", Color("ffa5de")],
 	&"pistol": ["Diamond Dust", Color("bcf8ff")],
 }
+# The volcanic takedown uses hot embers even on the blue M590 finish.
+static func effect_color(id: StringName) -> Color:
+	return Color("ff6640") if id == &"m590" else accent(id)
+
 const EFFECTS := [&"finish", &"switch", &"spread", &"hit", &"feed", &"confirm", &"quatra"]
 const TITLES := ["Ice finish", "Switch effect", "Bullet spread", "Hit effect", "Kill feed", "Kill confirm", "Quatra"]
 const DETAILS := [
