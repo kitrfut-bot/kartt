@@ -115,6 +115,21 @@ func _test_active_mods(friendly: bool) -> void:
 	arena.queue_free()
 	await frames(2)
 
+func _test_remote_hands(fists: Dictionary, healing: Dictionary, healed: Dictionary) -> void:
+	var proxy = preload("res://scenes/bot.tscn").instantiate()
+	proxy.set_script(preload("res://scripts/networking/remote_actor.gd"))
+	add_child(proxy)
+	proxy.setup(0, 0, "Blue", false)
+	proxy.update(fists, true)
+	check(proxy.avatar.unarmed, "remote players see fists")
+	proxy.update(healing, false)
+	proxy._physics_process(1.0 / 60.0)
+	check(not proxy.avatar.unarmed and proxy.avatar.heal_progress == healing.heal and proxy._kit.visible,
+		"remote players see the active medkit")
+	proxy.update(healed, false)
+	check(not proxy._kit.visible and proxy.avatar.heal_progress == 0, "remote treatment clears on completion")
+	proxy.free()
+
 func _ready() -> void:
 	_test_room_mods()
 	await _test_active_mods(false)
@@ -149,6 +164,22 @@ func _ready() -> void:
 	arena.accept_frame(9, {"tap_fire":true, "pitch":-0.12, "look":0.0})
 	await frames(3)
 	check(b.health == 173 and a.weapons.mag() == 29, "authority resolves a body hit against a vest")
+	arena.accept_frame(9, {"weapon":2.0, "fire":true})
+	await frames(21)
+	var fists: Dictionary = arena.state().actors[0]
+	check(fists.unarmed and a.weapons.mag() == 29, "authority replicates fists without firing the stored gun")
+	arena.accept_frame(9, {"weapon":0})
+	await frames(21)
+	check(not a.weapons.unarmed and a.weapons.mag() == 29, "authority draws the same gun after fists")
+	a.take_damage(40, b.position, false, b)
+	arena.accept_frame(9, {"tap_medkit":true, "medkits":9, "heal":1.0, "fire":true, "tap_reload":true})
+	await frames(90)
+	var healing: Dictionary = arena.state().actors[0]
+	check(healing.medkits == 1 and healing.heal > 0.4 and healing.heal < 0.6 and healing.hp == 160
+		and healing.mag == 29 and healing.reload == 0, "only the server advances healing and locks the gun")
+	await frames(93)
+	check(a.medkits == 0 and a.health == a.max_health and not a.healing, "server completes one timed heal")
+	_test_remote_hands(fists, healing, arena.state().actors[0])
 	arena.accept_frame(9, {"fire":true, "pitch":-0.12})
 	await frames(12)
 	arena.accept_frame(9, {"grenade":true, "tap_grenade":true})
@@ -156,8 +187,12 @@ func _ready() -> void:
 	arena.accept_frame(9, {})
 	await frames(2)
 	check(arena.state().flights.size() == 1 and arena._humans[0].gear.grenades == 0, "server accepts release after cook")
+	arena.accept_frame(12, {"tap_medkit":true})
+	await frames(2)
+	check(b.healing, "injured teammate can start a medkit")
 	b.take_damage(300, a.position, false, a)
 	check(b.knocked and arena.state().actors[2].down, "down state replicated")
+	check(not b.healing and b.medkits == 1, "knock cancels a medkit without spending it")
 	var helper: Combatant = arena._actors[5]
 	helper.position = b.position + Vector3.RIGHT
 	for i in 21:
@@ -166,6 +201,7 @@ func _ready() -> void:
 		if i == 2:
 			check(arena.state().actors[3].target == 4 and helper.revive_progress > 0, "revive progress replicated")
 	check(b.is_standing() and b.health == Combatant.REVIVE_HEALTH, "server revive updates health")
+	check(not b.healing and b.medkits == 1, "revive does not resume interrupted healing")
 	arena.retire(13)
 	check(not helper.is_alive() and arena.state().actors[3].hp == 0, "departed player no longer counts as standing")
 	arena.queue_free()
