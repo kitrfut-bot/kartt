@@ -1,6 +1,6 @@
 class_name TouchControls
 extends CanvasLayer
-## On-screen controls for phones and tablets: a floating move stick (left), look-drag on the right
+## On-screen controls for phones and tablets: a fixed or dynamic stick (left), look-drag on the right
 ## side, and buttons. Every finger is tracked by its touch index, so move + look + fire work together.
 ##
 ## Shown automatically on touch devices, on the first real touch, with `-- --touch`, or via F4.
@@ -14,18 +14,18 @@ extends CanvasLayer
 signal enabled_changed(on: bool)
 
 const Layout := preload("res://scripts/touch_layout.gd")
+const WeaponRack := preload("res://scripts/weapon_rack.gd")
 
 const STICK_R := 95.0                ## stick radius in 720p design pixels (scaled with screen height)
 const LOOK_SWEEP := 3.4              ## radians turned per screen-height of finger travel
 const STICK_DEADZONE := 0.10         ## gate only; Input.get_vector applies the shaped deadzone
 const SPRINT_ON := 0.95
 const SPRINT_OFF := 0.85
-const BUTTON_ACTIONS := {
-	&"view_toggle": &"view_toggle", &"shoulder": &"shoulder",
-	&"revive": &"revive", &"grenade": &"grenade",
-	&"fire": &"fire", &"jump": &"jump", &"reload": &"reload",
-	&"swap": &"weapon_next", &"pause": &"pause",
-}
+const LOCK_AFTER := 1.2
+const LOCK_FORWARD := -0.8
+const RUN_BREAKS := [&"move_back", &"aim", &"fire", &"revive", &"grenade", &"medkit"]
+
+static var _icons := {}
 
 @export var look_sensitivity := 1.0
 @export var auto_show_on_first_touch := true
@@ -34,7 +34,6 @@ var enabled := false
 
 var _player: Player
 var _ui: Control
-var _icons := {}
 var _active := true                   ## false while paused or dead
 var _stick_id := -1
 var _stick_origin := Vector2.ZERO
@@ -54,8 +53,6 @@ static func device_has_touch() -> bool:
 func _ready() -> void:
 	layer = 12
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for key in _layout(Vector2(1280, 720)):
-		_icons[key] = GameUI.icon(key)
 	_ui = Control.new()
 	_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -197,7 +194,7 @@ func _press_button(index: int, button: StringName) -> void:
 		return
 	if button == &"fire":
 		_fire_on = true
-	_send(BUTTON_ACTIONS[button], true)
+	_send(&"weapon_next" if button == &"swap" else button, true)
 
 func _release_button(index: int) -> void:
 	var button: StringName = _btn_touch[index]
@@ -207,15 +204,15 @@ func _release_button(index: int) -> void:
 		return
 	if button == &"fire":
 		_fire_on = false
-	_send(BUTTON_ACTIONS[button], false)
+	_send(&"weapon_next" if button == &"swap" else button, false)
 
 func _release_all() -> void:
 	_stick_id = -1
 	_look_id = -1
 	_stick_vec = Vector2.ZERO
-	for button in _btn_touch.values():
-		if BUTTON_ACTIONS.has(button) and button not in [&"pause", &"fire"]:
-			_send(BUTTON_ACTIONS[button], false)
+	for index in _btn_touch.keys():
+		if _btn_touch[index] not in [&"pause", &"fire"]:
+			_release_button(index)
 	_btn_touch.clear()
 	_down.clear()
 	for a: StringName in _axis:
@@ -241,11 +238,30 @@ func _send(action: StringName, pressed: bool, strength := 1.0) -> void:
 
 # ------------------------------------------------------------------ drawing
 
+static func draw_button_icon(canvas: Control, key: StringName, c: Vector2, r: float, ink: Color) -> void:
+	if key == &"run":
+		for i in 2:
+			var peak := c - Vector2(0, 0.58 - i * 0.26) * r
+			canvas.draw_polyline(PackedVector2Array([peak + Vector2(-0.36, 0.22) * r, peak,
+					peak + Vector2(0.36, 0.22) * r]), ink, r * 0.1, true)
+		canvas.draw_string(GameUI.BOLD, c + Vector2(-1, 0.49) * r, "RUN", HORIZONTAL_ALIGNMENT_CENTER,
+				2 * r, roundi(0.51 * r), ink)
+	elif key == &"medkit":
+		canvas.draw_rect(Rect2(c - Vector2(0.53, 0.32) * r, Vector2(1.06, 0.78) * r), ink, false, r * 0.09)
+		canvas.draw_rect(Rect2(c - Vector2(0.2, 0.53) * r, Vector2(0.4, 0.21) * r), ink, false, r * 0.09)
+		canvas.draw_rect(Rect2(c - Vector2(0.06, 0.15) * r, Vector2(0.12, 0.44) * r), ink)
+		canvas.draw_rect(Rect2(c - Vector2(0.22, -0.01) * r, Vector2(0.44, 0.12) * r), ink)
+	else:
+		if not _icons.has(key):
+			_icons[key] = GameUI.icon(key)
+		var half := Vector2.ONE * r * 0.45
+		canvas.draw_texture_rect(_icons[key], Rect2(c - half, half * 2.0), false, ink)
+
 func _draw_ui() -> void:
 	var size := _ui.size
 	var u := size.y / 720.0
 	var live := _stick_id != -1
-	var base := _stick_origin if live else Vector2(180.0 * u, size.y - 216.0 * u)
+	var base := _stick_origin if live else Layout.STICK_HOME * u
 	var knob := base + (_stick_vec * STICK_R * u if live else Vector2.ZERO)
 	var rim := Color("ffffffaa") if live else Color("ffffff6f")
 	_ui.draw_circle(base, STICK_R * u, Color("1416114f"))
@@ -267,5 +283,4 @@ func _draw_ui() -> void:
 		_ui.draw_arc(c, r, 0, TAU, 56, color, 2.5 * u, true)
 		if key == &"fire":
 			_ui.draw_arc(c, r - 8.0 * u, 0, TAU, 56, Color("ffffff66"), 1.5 * u, true)
-		var half := Vector2.ONE * r * 0.45
-		_ui.draw_texture_rect(_icons[key], Rect2(c - half, half * 2.0), false, Color("ffffffeb"))
+		draw_button_icon(_ui, key, c, r, Color("ffffffeb"))
