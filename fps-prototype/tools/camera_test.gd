@@ -28,6 +28,7 @@ func _cover(center: Vector3, size: Vector3) -> StaticBody3D:
 
 func _ready() -> void:
 	player = preload("res://scenes/player.tscn").instantiate()
+	player.in_match = true
 	add_child(player)
 	player.set_process(false)
 	player.set_physics_process(false)
@@ -35,13 +36,27 @@ func _ready() -> void:
 	weapons.set_process(false)
 	var rig := player.camera_rig
 	await get_tree().process_frame
-	check(not player.third_person and weapons.visible, "both starts first person")
-	await _press(&"view_toggle")
-	check(player.third_person and not weapons.visible and rig.position.x > 0.5 and rig.position.z > 2.0, "right shoulder")
+	var hip := rig.position
+	check(player.third_person and not weapons.visible and hip.x > 0.6 and hip.z > 1.6 and hip.z < 1.9,
+			"both starts over the right shoulder in a match")
+	weapons.ads_amount = 1.0
+	player._process(0.2)
+	check(player.third_person and rig.position.x > 0.4 and rig.position.z < hip.z - 0.4,
+			"aim closes the gap without centering the operator")
+	weapons.ads_amount = 0.0
+	player.sprinting = true
+	player._process(0.4)
+	check(rig.position.z > hip.z + 0.2 and player.camera.fov > player.base_fov, "sprint opens peripheral view")
+	player.sprinting = false
+	player._process(0.4)
 	await _press(&"shoulder")
 	check(player.shoulder_side == -1.0 and rig.position.x < -0.5, "swap to left shoulder")
 	await _press(&"view_toggle")
 	check(not player.third_person and weapons.visible and rig.position.is_equal_approx(player.aim_point(true)), "return to eyes")
+	player.configure_view()
+	check(not player.third_person, "both remembers the selected view next round")
+	await _press(&"view_toggle")
+	check(player.third_person and rig.position.x > 0.5, "switch back to third person")
 	for mode in [1, 2]:
 		player.rules.camera_mode = mode
 		player.configure_view()
@@ -68,12 +83,15 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	player._process(0.2)
-	check(rig.position.x < 0.45 and rig.position.z < 0.81, "corner blocks lateral movement too")
+	check(rig.position.x < 0.45 and rig.position.z < 0.81 and player.shoulder_blocked,
+			"corner blocks lateral movement and keeps the model out of the reticle")
 	side.queue_free()
 	rear.queue_free()
 	await get_tree().physics_frame
-	player._process(0.2)
-	check(rig.position.z > 2.0, "camera extends after obstruction clears")
+	player._process(1.0 / 60.0)
+	check(rig.position.z > 0.8 and rig.position.z < hip.z - 0.2, "no snap outward after leaving cover")
+	player._process(0.4)
+	check(not player.shoulder_blocked and rig.position.distance_to(hip) < 0.02, "camera recovers its shoulder framing")
 
 	# The center ray sees a narrow target that is occluded only from the player's eyes.
 	var target := HitBox.new()

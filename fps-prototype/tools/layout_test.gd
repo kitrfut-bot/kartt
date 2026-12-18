@@ -31,6 +31,94 @@ func drag(from: Vector2, to: Vector2) -> void:
 			event.pressed = i == 0
 		get_viewport().push_input(event, true)
 
+func finger(pos: Vector2, pressed: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = 1
+	event.position = pos
+	event.pressed = pressed
+	get_viewport().push_input(event, true)
+	Input.flush_buffered_events()
+
+func tap(pos: Vector2) -> void:
+	finger(pos, true)
+	finger(pos, false)
+
+func check_controls(touch: TouchControls) -> void:
+	var player := Player.new()
+	player.weapons = WeaponController.new()
+	player.add_child(player.weapons)
+	player.weapons.weapons.assign([Catalog.weapon(&"rifle"), Catalog.weapon(&"pistol")])
+	touch.bind(player)
+	touch.set_active(true)
+	var buttons := touch._layout(size)
+	var run: Vector2 = buttons[&"run"][0]
+	var u := size.y / 720.0
+	var home := Layout.STICK_HOME * u
+	var other := Vector2(132, 391) * u
+	finger(other, true)
+	check(touch._stick_origin.is_equal_approx(other), "dynamic stick starts at finger")
+	touch._move_stick(other - Vector2(0, 135) * u, size)
+	check(touch._stick_origin.is_equal_approx(other - Vector2(0, 40) * u), "dynamic stick follows the thumb")
+	finger(other, false)
+	Settings.fixed_joystick = true
+	finger(other, true)
+	check(touch._stick_id == -1, "fixed stick ignores touches away from its base")
+	finger(other, false)
+	var far := home - Vector2(0, 135) * u
+	finger(home, true)
+	touch._move_stick(far, size)
+	check(touch._stick_origin == home and touch._stick_vec.is_equal_approx(Vector2.UP), "fixed stick clamps at the rim")
+	touch._physics_process(0.75)
+	finger(far, false)
+	check(not Input.is_action_pressed("move_forward") and not Input.is_action_pressed("sprint"), "short sprint stops on release")
+	finger(home, true)
+	touch._move_stick(far, size)
+	touch._physics_process(TouchControls.LOCK_AFTER)
+	finger(far, false)
+	check(Input.is_action_pressed("move_forward") and Input.is_action_pressed("sprint"), "sustained sprint locks after thumb release")
+	tap(home)
+	check(not Input.is_action_pressed("move_forward") and not Input.is_action_pressed("sprint"), "new stick touch stops auto-run")
+	finger(home, true)
+	touch._move_stick(far, size)
+	touch._physics_process(TouchControls.LOCK_AFTER)
+	touch._move_stick(home, size)
+	finger(home, false)
+	check(not Input.is_action_pressed("move_forward") and not touch._run_locked, "pulling back unlocks before release")
+	tap(run)
+	check(Input.is_action_pressed("move_forward") and Input.is_action_pressed("sprint"), "run button locks immediately")
+	tap(run)
+	check(not Input.is_action_pressed("move_forward") and not Input.is_action_pressed("sprint"), "run button toggles off")
+	for key in [&"aim", &"fire", &"medkit"]:
+		tap(run)
+		finger(buttons[key][0], true)
+		check(Input.is_action_pressed(key) and not Input.is_action_pressed("sprint")
+				and not Input.is_action_pressed("move_forward"), "%s cancels auto-run" % key)
+		finger(buttons[key][0], false)
+		if key == &"aim":
+			tap(buttons[key][0])
+		check(not Input.is_action_pressed(key), "%s releases" % key)
+	tap(run)
+	player.knocked = true
+	touch._physics_process(0.1)
+	Input.flush_buffered_events()
+	check(not Input.is_action_pressed("move_forward") and not touch._run_locked, "knockdown interrupts auto-run")
+	player.knocked = false
+	touch.set_enabled(false) # The first tap on devices without touchscreen detection still selects a gun.
+	var rack := Vector2(size.x, 0) + TouchControls.WeaponRack.OFFSET
+	for i in TouchControls.WeaponRack.ACTIONS.size():
+		var action: StringName = TouchControls.WeaponRack.ACTIONS[i]
+		var pos: Vector2 = rack + TouchControls.WeaponRack.SLOTS[i].get_center()
+		finger(pos, true)
+		check(Input.is_action_pressed(action) and touch._look_id == -1, "%s tap reaches the weapon rack" % action)
+		finger(pos, false)
+		check(not Input.is_action_pressed(action), "%s releases" % action)
+	tap(run)
+	touch.set_active(false)
+	Input.flush_buffered_events()
+	check(not Input.is_action_pressed("move_forward") and not Input.is_action_pressed("sprint"), "menu releases auto-run")
+	Settings.fixed_joystick = false
+	player.free()
+
 func _ready() -> void:
 	if not OS.get_cmdline_user_args().has("--test-defaults"):
 		printerr("Run with -- --test-defaults to protect your layout.")
@@ -58,6 +146,11 @@ func _ready() -> void:
 		check(get_viewport().get_texture().get_image().save_png("/tmp/verify/hud_editor.png") == OK, "editor screenshot")
 	var rect := editor._preview()
 	var initial := touch._layout(size)
+	for key in [&"run", &"medkit"]:
+		var original: Vector2 = initial[key][0]
+		var destination := rect.position + (original + Vector2(30, 0)) / size * rect.size
+		drag(rect.position + original / size * rect.size, destination)
+		check(editor._selected == key and editor._edits.has(key), "%s is editable" % key)
 	var badge := Layout.quatra_rect(size, {})
 	var spot := Vector2(0.27, 0.34)
 	drag(rect.position + badge.get_center() / size * rect.size, rect.position + spot * rect.size)
@@ -108,4 +201,5 @@ func _ready() -> void:
 	check(Layout.write_file(path, {}) == OK and Layout.read_file(path).is_empty(), "saved reset replaces config")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	get_tree().paused = false
+	check_controls(touch)
 	get_tree().quit(failures)
