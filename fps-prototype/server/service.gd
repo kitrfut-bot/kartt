@@ -234,12 +234,12 @@ func _broadcast(room: Room, message: Dictionary) -> void:
 	var text := JSON.stringify(message)
 	for id in room.players:
 		var peer: Connection = _seats[id].peer
-		if peer:
+		if peer and peer.socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
 			peer.socket.send_text(text)
 
 func _snapshot(state: Dictionary, room: Room) -> void:
 	var packet := Stream.pack(state)
 	for id in room.players:
 		var peer: Connection = _seats[id].peer
-		if peer:
+		if peer and peer.socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
 			peer.socket.send(packet)
