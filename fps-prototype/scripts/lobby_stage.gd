@@ -1,27 +1,9 @@
 extends TextureRect
 
-# The model's vertex colours contain the baked lighting, including the visor reflection.
-const FINISH := """
-shader_type spatial;
-render_mode unshaded, cull_disabled;
-uniform bool scarf;
-void vertex() {
-	if (scarf) {
-		VERTEX.y += 0.024 * VERTEX.x * sin(TIME * 3.5 - VERTEX.x * 2.4);
-	}
-}
-void fragment() {
-	ALBEDO = COLOR.rgb;
-}
-"""
+const INSPECT_PERIOD := 5.0
 
 @onready var _portrait: SubViewport = $Portrait
-@onready var _actor: Node3D = $Portrait/Operator
-@onready var _head: Node3D = $Portrait/Operator/Head
-@onready var _scarf: MeshInstance3D = $Portrait/Operator/Ribbon
-@onready var _left: Node3D = $Portrait/Operator/Left
-@onready var _right: Node3D = $Portrait/Operator/Right
-
+var _actor: LobbyOperator
 var _time := 0.0
 
 func _ready() -> void:
@@ -29,13 +11,10 @@ func _ready() -> void:
 		set_process(false)
 		return
 	texture = _portrait.get_texture()
-	var finish := ShaderMaterial.new()
-	finish.shader = Shader.new()
-	finish.shader.code = FINISH
-	for part: MeshInstance3D in _actor.get_children():
-		part.material_override = finish
-	_scarf.material_override = finish.duplicate()
-	_scarf.material_override.set_shader_parameter(&"scarf", true)
+	_actor = LobbyOperator.new(Combatant.TEAM_BLUE)
+	_actor.name = "Operator"
+	_actor.rotation.y = PI
+	_portrait.add_child(_actor)
 	Settings.quality_changed.connect(_quality)
 	_quality()
 
@@ -43,17 +22,14 @@ func _quality() -> void:
 	_portrait.size = Vector2i(Vector2(960, 720) * Settings.SCALES[Settings.quality])
 	_portrait.msaa_3d = Viewport.MSAA_2X if Settings.quality >= 2 else Viewport.MSAA_DISABLED
 
+func show_weapon(id: StringName, level: int) -> void:
+	_actor.unarmed = id == &""
+	_actor.equip(&"rifle" if _actor.unarmed else id, level)
+	_actor.pose(_time)
+
 func _process(delta: float) -> void:
 	_time += delta
-	var breath := sin(_time * 1.65)
-	_actor.position.y = 0.033 * breath
-	_actor.rotation.y = sin(_time * 0.71) * 0.043
-	_head.rotation.y = sin(_time * 0.85) * 0.15 + sin(_time * 1.51) * 0.04
-	_head.rotation.x = sin(_time * 1.47) * 0.039
-	_head.rotation.z = cos(_time * 0.72) * 0.037
-	_left.rotation.z = breath * -0.012
-	_right.rotation.z = breath * 0.018
-	_scarf.rotation.z = sin(_time * 2.5) * 0.042 + sin(_time * 4.8) * 0.024
+	_actor.pose(_time)
 	queue_redraw()
 
 func _draw() -> void:
@@ -62,3 +38,44 @@ func _draw() -> void:
 		var pos := Vector2(size.x * fposmod(i * 0.417, 1.0) + 110 * t, size.y * (1.08 - 0.57 * t))
 		var tint := Color(1.0, 0.67, 0.26, 0.82 * sin(PI * t))
 		draw_line(pos, pos + Vector2(0.8, -1.2) * (1 + i % 3), tint, 1.8, true)
+
+# Same kit, hands, props and limb solver as the player's third-person avatar.
+class LobbyOperator extends "res://scripts/squad_operator.gd":
+	func pose(time: float) -> void:
+		var phase := fposmod(time, INSPECT_PERIOD)
+		var inspect := 0.0 if unarmed else smoothstep(0.0, 0.60, phase) * (1.0 - smoothstep(0.92, 1.65, phase))
+		var breath := sin(time * 1.65)
+		var sway := sin(time * 0.71)
+		var torso := Transform3D(Basis.from_euler(Vector3(-0.04, -0.22 + sway * 0.04, 0.018)),
+				Vector3(0.012 + sway * 0.012, 0.88 + breath * 0.006, 0))
+		rig.set_bone_pose(_chest, torso)
+		var look := Vector3(0.02 + breath * 0.018 - inspect * 0.35, sin(time * 0.85) * 0.12 + inspect * 0.15, sway * 0.025)
+		var head := Transform3D(Basis.from_euler(look), torso * Vector3(0, 0.729, -0.027))
+		rig.set_bone_pose(_head, head)
+		rig.set_bone_pose(hat, head)
+
+		var grip := Transform3D(Basis.from_euler(Vector3(0.18 + 0.22 * inspect + 0.01 * breath,
+				1.41 + 0.2 * inspect, 0.07 + 0.42 * inspect)), torso.origin + Vector3(0.17, 0.26 + 0.10 * inspect, -0.32))
+		if unarmed:
+			_hide_prop(torso.origin)
+		else:
+			_shotgun.transform = grip.translated_local(PROP_ORIGIN).scaled_local(Vector3.ONE * PROP_SCALE)
+			_shotgun.show()
+			Settings.Evo.recharge(_shotgun, inspect)
+
+		for i in 2:
+			var side := 2.0 * i - 1.0
+			var shoulder := torso * Vector3(side * 0.214, 0.492, 0)
+			var hold := Vector3(0, -0.048, 0.018)
+			if i == 0:
+				hold = Vector3(-0.023, -0.069, -0.034) if _pistol else Vector3(0, -0.048, -0.245)
+			var hand := grip.translated_local(hold)
+			if unarmed:
+				hand = torso.translated_local(Vector3(side * 0.27, -0.076, -0.13 + sway * 0.018))
+				hand.basis = hand.basis.rotated(Vector3.RIGHT, -1.18)
+			_arm(i, shoulder, hand, Vector3(side * 0.6, -1, 0.42))
+
+			var hip := torso.origin + Vector3(side * 0.108, -0.034, 0)
+			var ankle := Vector3(side * 0.19, 0.104, side * 0.106)
+			var knee := _bend(hip, ankle, Vector3(side * 0.3, 0, -1), 0.389)
+			_leg(i, hip, knee, ankle, Vector3(0, -side * 0.21, 0))

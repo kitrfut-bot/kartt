@@ -2,7 +2,31 @@
 
 [ext_resource type="Script" path="res://scripts/lobby.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/lobby_stage.gd" id="2"]
-[ext_resource type="PackedScene" path="res://art/lobby/operator.glb" id="3"]
+
+[sub_resource type="Environment" id="Studio"]
+ambient_light_source = 2
+ambient_light_color = Color(0.7, 0.8, 1, 1)
+ambient_light_energy = 0.52
+
+[sub_resource type="Gradient" id="Falloff"]
+colors = PackedColorArray(0, 0, 0, 0.94, 0, 0, 0, 0)
+
+[sub_resource type="GradientTexture2D" id="Shadow"]
+gradient = SubResource("Falloff")
+width = 128
+height = 128
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[sub_resource type="StandardMaterial3D" id="Shade"]
+transparency = 1
+shading_mode = 0
+albedo_texture = SubResource("Shadow")
+
+[sub_resource type="PlaneMesh" id="Ground"]
+material = SubResource("Shade")
+size = Vector2(1, 1)
 
 [node name="Lobby" type="Control"]
 layout_mode = 3
@@ -25,9 +49,33 @@ handle_input_locally = false
 size = Vector2i(960, 720)
 
 [node name="Camera" type="Camera3D" parent="Stage/Portrait"]
-position = Vector3(0, -3.58, 8)
+position = Vector3(0, 1.38, 5)
+rotation = Vector3(-0.09, 0, 0)
 projection = 1
-size = 7.68
+size = 2.16
+environment = SubResource("Studio")
 current = true
 
-[node name="Operator" parent="Stage/Portrait" instance=ExtResource("3")]
+[node name="Key" type="DirectionalLight3D" parent="Stage/Portrait"]
+rotation = Vector3(-0.58, 0.59, 0)
+light_color = Color(1, 0.92, 0.81, 1)
+light_energy = 2.1
+
+[node name="Sun" type="DirectionalLight3D" parent="Stage/Portrait"]
+rotation = Vector3(-0.31, -2.38, 0)
+light_color = Color(1, 0.68, 0.32, 1)
+light_energy = 3.3
+
+[node name="Shadow" type="MeshInstance3D" parent="Stage/Portrait"]
+scale = Vector3(1.42, 1, 1.78)
+mesh = SubResource("Ground")
+
+[node name="LeftBoot" type="MeshInstance3D" parent="Stage/Portrait"]
+position = Vector3(-0.19, 0, -0.05)
+scale = Vector3(0.41, 1, 0.68)
+mesh = SubResource("Ground")
+
+[node name="RightBoot" type="MeshInstance3D" parent="Stage/Portrait"]
+position = Vector3(0.19, 0, 0.16)
+scale = Vector3(0.41, 1, 0.68)
+mesh = SubResource("Ground")
