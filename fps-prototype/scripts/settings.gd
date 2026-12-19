@@ -46,7 +46,7 @@ var ui_volume := 0.75
 var voice_volume := 0.85
 var sensitivity := 1.0
 var shake := 0.65
-var fov := 80.0
+var fov := Player.DEFAULT_FOV
 var fixed_joystick := false
 
 func _ready() -> void:
