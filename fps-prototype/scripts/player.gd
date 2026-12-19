@@ -9,33 +9,51 @@ signal damaged(amount: float, from_position: Vector3)
 signal died(killer: Combatant)
 signal armor_changed(current: float, maximum: float)
 
-const MAX_PITCH := deg_to_rad(85.0)
-const MAX_PUNCH := deg_to_rad(9.0)
-const SHOULDER_REACH := 1.76
+# Units: metres, seconds, degrees (look sensitivity is radians per input unit).
+const CONFIG := {
+	"fov": 90.0, "ads_fov": 60.0, "sprint_fov": 3.5, "fov_response": 12.0,
+	"pitch_min": -60.0, "pitch_max": 70.0, "max_punch": 9.0,
+	"shoulder": Vector3(0.72, 0.18, 1.80), "ads_offset": Vector3(0.50, 0.08, 1.18),
+	"swap_speed": 7.5, "swap_lift": 0.30, "sprint_reach": 0.32,
+	"follow": 18.0, "boom_recovery": 14.0, "camera_padding": 0.05, "look_return": 13.0,
+	"mouse_sensitivity": 0.0022, "stick_speed": 3.4, "stick_curve": 1.6, "touch_sweep": 3.4,
+	"walk_speed": 4.4, "sprint_speed": 6.8, "crouch_speed": 2.6, "prone_speed": 1.25,
+	"ads_speed_mult": 0.6, "acceleration": 34.0, "sprint_acceleration": 55.0,
+	"braking": 28.0, "air_accel": 14.0, "air_drag": 2.0, "turn_speed": 13.0,
+	"gravity": 24.0, "jump_velocity": 7.6, "coyote_time": 0.10, "jump_buffer": 0.12,
+	"heights": Vector3(1.80, 1.22, 0.80), "eyes": Vector3(1.62, 1.07, 0.51),
+	"lean_distance": 0.32, "lean_degrees": 10.0, "lean_speed": 6.0,
+	"vault_min": 0.24, "vault_max": 1.12, "vault_reach": 1.65, "vault_duration": 0.51,
+	"vault_clearance": 0.08, "vault_retry": 0.18,
+}
+enum Stance { STAND, CROUCH, PRONE }
+const MIN_PITCH := deg_to_rad(CONFIG.pitch_min)
+const MAX_PITCH := deg_to_rad(CONFIG.pitch_max)
+const MAX_PUNCH := deg_to_rad(CONFIG.max_punch)
 const HEAL_TIME := 3.0
 
-@export_group("Look")
-@export var mouse_sensitivity := 0.0022      ## radians per pixel
-@export var stick_look_speed := 3.4          ## radians per second at full deflection
-@export var stick_curve := 1.6               ## >1 gives finer aim near the stick centre
+var mouse_sensitivity: float = CONFIG.mouse_sensitivity
+var stick_look_speed: float = CONFIG.stick_speed
+var walk_speed: float = CONFIG.walk_speed
+var sprint_speed: float = CONFIG.sprint_speed
+var base_fov: float = CONFIG.fov
+var eye_height: float = CONFIG.eyes.x
 @export var invert_y := false
-
-@export_group("Movement")
-@export var walk_speed := 4.4
-@export var sprint_speed := 6.8
-@export var ads_speed_mult := 0.6
-@export var ground_accel := 55.0
-@export var air_accel := 14.0
-@export var gravity := 24.0
-@export var jump_velocity := 7.6
-@export var coyote_time := 0.10
-@export var jump_buffer_time := 0.12
-
-@export_group("Camera")
-@export var base_fov := 80.0
-@export var eye_height := 1.62
 @export var head_bob := true
-@export_range(0.0, 1.0) var shake_strength := 1.0   ## accessibility: 0 turns camera shake off
+@export_range(0.0, 1.0) var shake_strength := 1.0
+
+var stance := Stance.STAND
+var lean_amount := 0.0
+var vault_progress := 0.0
+var _vault_retry := 0.0
+var _vault_from := Vector3.ZERO
+var _vault_across := Vector3.ZERO
+var _vault_rise := 0.0
+var _vault_drop := 0.0
+var _free_offset := Vector2.ZERO
+var _follow_pos := Vector3.ZERO
+var _clearance := PhysicsShapeQueryParameters3D.new()
+var _ray := PhysicsRayQueryParameters3D.new()
 
 var network_driven := false
 var replica := false
@@ -84,6 +102,7 @@ var _land_dip := 0.0
 var _step_dist := 0.0
 var _shake_t := 0.0
 
+@onready var _collider: CollisionShape3D = $CollisionShape3D
 @onready var camera_rig: Node3D = $CameraRig
 @onready var camera: Camera3D = $CameraRig/Camera3D
 @onready var weapons: WeaponController = $CameraRig/Camera3D/Weapons
@@ -99,6 +118,13 @@ func _ready() -> void:
 	camera_rig.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	camera.fov = base_fov
 	_yaw = rotation.y
+	# Each network player needs its own capsule, not the scene's shared shape.
+	_collider.shape = _collider.shape.duplicate()
+	_clearance.shape = _collider.shape.duplicate()
+	_clearance.collision_mask = collision_mask
+	_clearance.exclude = [get_rid()]
+	_ray.collision_mask = 1
+	_ray.hit_from_inside = true
 	_camera_sweep.collision_mask = 1
 	_camera_sweep.shape = _camera_sphere
 	configure_view()
@@ -141,6 +167,11 @@ func add_armor(points: float) -> void:
 func teleport(pos: Vector3, yaw: float) -> void:
 	global_position = pos
 	velocity = Vector3.ZERO
+	_vault_retry = 0.0
+	vault_progress = 0.0
+	_free_offset = Vector2.ZERO
+	lean_amount = 0.0
+	_apply_stance(Stance.STAND)
 	_yaw = yaw
 	_pitch = 0.0
 	_punch = Vector2.ZERO
@@ -164,11 +195,20 @@ func touch_look(radians: Vector2) -> void:
 	if not dead:
 		_apply_look(radians * weapons.sensitivity_scale(), true)
 
+func _looking_around() -> bool:
+	return (not network_driven and is_standing() and held("free_look")
+			and not weapons.is_aiming() and not weapons.is_fire_held() and not held("grenade"))
+
 func _apply_look(d: Vector2, assisted := false) -> void:
+	var sign_y := -1.0 if invert_y else 1.0
+	if _looking_around():
+		_free_offset.x = wrapf(_free_offset.x - d.x, -PI, PI)
+		_free_offset.y = clampf(_free_offset.y - d.y * sign_y, MIN_PITCH - _pitch, MAX_PITCH - _pitch)
+		return
 	if assisted and not d.is_zero_approx():
 		d = _assist.adjust(self, d)
 	_yaw -= d.x
-	_pitch = clampf(_pitch - d.y * (-1.0 if invert_y else 1.0), -MAX_PITCH, MAX_PITCH)
+	_pitch = clampf(_pitch - d.y * sign_y, MIN_PITCH, MAX_PITCH)
 	_look_accum += d
 
 func _process(delta: float) -> void:
@@ -183,10 +223,15 @@ func _process(delta: float) -> void:
 	if not dead:
 		var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 		if stick != Vector2.ZERO:
-			stick = stick.normalized() * pow(stick.length(), stick_curve)
+			stick = stick.normalized() * pow(stick.length(), CONFIG.stick_curve)
 			_apply_look(stick * stick_look_speed * delta * weapons.sensitivity_scale(), true)
 	look_velocity = look_velocity.lerp(_look_accum / maxf(delta, 0.0001), 1.0 - exp(-20.0 * delta))
 	_look_accum = Vector2.ZERO
+	if not _free_offset.is_zero_approx() and not _looking_around():
+		if dead or weapons.is_aiming() or weapons.is_fire_held() or held("grenade"):
+			_free_offset = Vector2.ZERO
+		else:
+			_free_offset *= exp(-CONFIG.look_return * delta)
 	_update_punch(delta)
 	trauma = maxf(trauma - 1.5 * delta, 0.0)
 	_land_dip = lerpf(_land_dip, 0.0, 1.0 - exp(-9.0 * delta))
@@ -407,5 +452,5 @@ func heal(amount: float) -> void:
 func _apply_preferences() -> void:
 	base_fov = Settings.fov
 	shake_strength = Settings.shake
-	mouse_sensitivity = 0.0022 * Settings.sensitivity
-	stick_look_speed = 3.4 * Settings.sensitivity
+	mouse_sensitivity = CONFIG.mouse_sensitivity * Settings.sensitivity
+	stick_look_speed = CONFIG.stick_speed * Settings.sensitivity
