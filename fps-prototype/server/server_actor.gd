@@ -3,8 +3,9 @@ extends RefCounted
 
 const PLAYER := preload("res://scenes/player.tscn")
 const BOT := preload("res://scenes/bot.tscn")
+const HitPose := preload("res://scripts/networking/remote_actor.gd").HitPose
 const INPUT_TIMEOUT := 0.4
-const TAPS := ["tap_jump", "tap_fire", "tap_reload", "tap_grenade", "tap_medkit"]
+const TAPS := ["tap_jump", "tap_crouch", "tap_prone", "tap_fire", "tap_reload", "tap_grenade", "tap_medkit"]
 
 var body: Player
 var gear := FieldGear.new()
@@ -12,6 +13,7 @@ var ack := 0
 var idle := 0.0
 var _aim := Basis.IDENTITY
 var _was_cooking := false
+var _hit_pose: HitPose
 
 func spawn(root: Node3D, rules: PracticeRules, team: int, point: Vector3) -> void:
 	body = PLAYER.instantiate()
@@ -38,6 +40,7 @@ func spawn(root: Node3D, rules: PracticeRules, team: int, point: Vector3) -> voi
 		area.collision_layer = Combatant.HIT_LAYERS[team]
 		body.weapons.hit_exclusions.append(area.get_rid())
 	template.free()
+	_hit_pose = HitPose.new(body)
 	body.add_child(gear)
 	gear.setup(body, true)
 	gear.reset(rules.grenades)
@@ -47,10 +50,12 @@ func spawn(root: Node3D, rules: PracticeRules, team: int, point: Vector3) -> voi
 
 func _hurt(_by, _amount, _head, down, _source) -> void:
 	if down:
+		_hit_pose.update(Player.Stance.STAND, 0.0)
 		_pose(Transform3D(Basis(Vector3.RIGHT, -1.43), Vector3(0, 0.35, 0.77)))
 
 func _revived(_helper) -> void:
 	_pose(Transform3D.IDENTITY)
+	_hit_pose.update(body.stance, body.lean_amount)
 
 func _pose(pose: Transform3D) -> void:
 	body.get_node("HitBody").transform = pose
@@ -73,9 +78,9 @@ func accept(frame: Dictionary) -> void:
 	var cmd := body.command
 	cmd.move = Vector2(_number(frame, "x", 1), _number(frame, "z", 1)).limit_length()
 	body._yaw = _number(frame, "yaw", PI)
-	body._pitch = _number(frame, "pitch", Player.MAX_PITCH)
+	body._pitch = clampf(_number(frame, "pitch", PI), Player.MIN_PITCH, Player.MAX_PITCH)
 	_aim = Basis.from_euler(Vector3(body._pitch, _number(frame, "look", PI), 0.0))
-	for key in ["sprint", "aim", "fire", "revive", "grenade"]:
+	for key in ["sprint", "lean_left", "lean_right", "aim", "fire", "revive", "grenade"]:
 		cmd[key] = frame.get(key) is bool and frame[key]
 	for key in TAPS:
 		if frame.get(key) is bool and frame[key]:
@@ -93,6 +98,8 @@ func tick(dt: float) -> void:
 		cmd.clear()
 		cmd.move = Vector2.ZERO
 	body._physics_process(dt)
+	if not body.knocked:
+		_hit_pose.update(body.stance, body.lean_amount)
 	body.camera_rig.global_transform = Transform3D(_aim, body.aim_point(true))
 	var hold: bool = cmd.get("grenade", false)
 	if cmd.get("tap_grenade", false) or (hold and not _was_cooking):
