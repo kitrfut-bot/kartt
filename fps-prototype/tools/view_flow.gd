@@ -29,6 +29,17 @@ func button(key: StringName, held: bool) -> void:
 	Input.parse_input_event(event)
 	await frames(3)
 
+func drag_button(key: StringName, offset: Vector2) -> void:
+	var event := InputEventScreenDrag.new()
+	event.index = 1
+	var size: Vector2 = game.touch._ui.size
+	var origin: Vector2 = game.touch._layout(size)[key][0]
+	var screen := get_viewport().get_screen_transform()
+	event.position = screen * (origin + offset * size.y / 720.0)
+	event.relative = event.position - screen * origin
+	Input.parse_input_event(event)
+	await frames(3)
+
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	capture = args.has("--capture") and DisplayServer.get_name() != "headless"
@@ -57,8 +68,27 @@ func _ready() -> void:
 	await button(&"shoulder", true)
 	await button(&"shoulder", false)
 	check(game.player.shoulder_side == -shoulder, "touch shoulder swap")
-	await frames(3)
+	await frames(12)
+	check(game.player.camera_rig.position.x < game.player.position.x - 0.5, "camera reaches the left shoulder")
 	await shot("practice_tpp")
+	var yaw: float = game.player.rotation.y
+	await button(&"view_toggle", true)
+	await drag_button(&"view_toggle", Vector2(130, 0))
+	check(game.player.camera_rig.rotation.y < yaw - 0.3 and is_equal_approx(game.player.rotation.y, yaw),
+			"camera drag looks around without turning")
+	await button(&"view_toggle", false)
+	check(game.player.third_person and not game.player.free_looking(), "camera drag does not toggle the view")
+	await button(&"shoulder", true)
+	await drag_button(&"shoulder", Vector2(65, 0))
+	check(game.player.lean > 0.0, "shoulder drag leans")
+	await button(&"shoulder", false)
+	var swipes := {65: Player.Stance.CROUCH, 140: Player.Stance.PRONE, -40: Player.Stance.STAND}
+	for travel in swipes:
+		await button(&"shoulder", true)
+		await drag_button(&"shoulder", Vector2(0, travel))
+		await button(&"shoulder", false)
+		check(game.player.stance == swipes[travel], "shoulder swipe sets stance %s" % swipes[travel])
+	check(game.player.shoulder_side == -shoulder and is_zero_approx(game.player.lean), "drag does not swap shoulder")
 	await button(&"grenade", true)
 	check(mm.field_gear._view._preview.visible, "touch previews arc")
 	await shot("practice_arc")

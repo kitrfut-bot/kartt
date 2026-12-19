@@ -6,6 +6,7 @@
 [ext_resource type="Resource" path="res://data/weapons/pistol.tres" id="4"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
+resource_local_to_scene = true
 radius = 0.4
 height = 1.8
 
@@ -24,7 +25,7 @@ top_level = true
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig"]
 current = true
-fov = 80.0
+fov = 90.0
 near = 0.03
 far = 250.0
 
