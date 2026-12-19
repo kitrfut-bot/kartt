@@ -39,6 +39,8 @@ var _stick_id := -1
 var _stick_origin := Vector2.ZERO
 var _stick_vec := Vector2.ZERO
 var _look_id := -1
+var _gesture_start := {}
+var _gesture_action := {}
 var _btn_touch := {}                  ## touch index -> button name
 var _down := {}                       ## button name -> true while pressed (for drawing)
 var _aim_on := false
@@ -145,6 +147,8 @@ func _touch_down(index: int, pos: Vector2, size: Vector2) -> void:
 	if button == &"":
 		button = Rack.action_at(pos, size, _player.weapons)
 	if button != &"":
+		if button in [&"view_toggle", &"shoulder"]:
+			_gesture_start[index] = pos
 		_press_button(index, button)
 	elif pos.x <= size.x * 0.4:
 		if _stick_id != -1 or pos.y <= size.y * 0.25:
@@ -172,13 +176,41 @@ func _touch_up(index: int) -> void:
 	elif index == _look_id:
 		_look_id = -1
 	elif _btn_touch.has(index):
-		_release_button(index)
+		_release_button(index, true)
 
 func _touch_drag(e: InputEventScreenDrag, size: Vector2) -> void:
-	if e.index == _stick_id:
+	if _gesture_start.has(e.index):
+		_camera_gesture(e, size)
+	elif e.index == _stick_id:
 		_move_stick(e.position, size)
 	elif e.index == _look_id or (_look_id == -1 and _btn_touch.get(e.index) == &"fire"):
 		_player.touch_look(e.relative / size.y * LOOK_SWEEP * look_sensitivity * Settings.sensitivity)
+
+# Drag the camera button to orbit, or drag the shoulder button sideways to peek
+# and down to crouch/prone. Short taps keep their original actions.
+func _camera_gesture(e: InputEventScreenDrag, size: Vector2) -> void:
+	var drag: Vector2 = (e.position - _gesture_start[e.index]) * (720.0 / size.y)
+	var previous: StringName = _gesture_action.get(e.index, &"")
+	if previous == &"" and drag.length() < 24.0:
+		return
+	if _btn_touch[e.index] == &"view_toggle":
+		if previous == &"":
+			_gesture_action[e.index] = &"free_look"
+			Input.action_press(&"free_look")
+		_player.touch_look(e.relative / size.y * LOOK_SWEEP * look_sensitivity * Settings.sensitivity)
+		return
+	var action: StringName
+	if absf(drag.x) > absf(drag.y):
+		action = &"lean_right" if drag.x > 0 else &"lean_left"
+	elif drag.y < 0:
+		action = &"prone" if _player.stance == Player.Stance.PRONE else &"crouch"
+	else:
+		action = &"prone" if drag.y > 110.0 else &"crouch"
+	if previous in [&"lean_left", &"lean_right"] and previous != action:
+		Input.action_release(previous)
+	if action in [&"lean_left", &"lean_right"]:
+		Input.action_press(action)
+	_gesture_action[e.index] = action
 
 func _move_stick(pos: Vector2, size: Vector2) -> void:
 	var radius := STICK_R * size.y / 720.0
@@ -255,6 +287,8 @@ func _press_button(index: int, button: StringName) -> void:
 		return
 	_btn_touch[index] = button
 	_down[button] = true
+	if _gesture_start.has(index):
+		return
 	if button == &"run":
 		_set_run_locked(not _run_locked and _can_lock_run())
 		return
@@ -266,10 +300,19 @@ func _press_button(index: int, button: StringName) -> void:
 		_fire_on = true
 	_send(button, true)
 
-func _release_button(index: int) -> void:
+func _release_button(index: int, completed := false) -> void:
 	var button: StringName = _btn_touch[index]
 	_btn_touch.erase(index)
 	_down.erase(button)
+	if _gesture_start.erase(index):
+		var action: StringName = _gesture_action.get(index, button)
+		_gesture_action.erase(index)
+		if action in [&"free_look", &"lean_left", &"lean_right"]:
+			Input.action_release(action)
+		elif completed:
+			_send(action, true)
+			_send(action, false)
+		return
 	if button in [&"aim", &"run"]:
 		return
 	if button == &"fire":
