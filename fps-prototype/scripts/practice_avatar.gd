@@ -67,7 +67,16 @@ func _process(delta: float) -> void:
 	heal_progress = _player.heal_progress
 	turn_rate = _player.look_velocity.x
 	carry_side = _player._shoulder_blend
-	transform = PRONE if crawling else Transform3D.IDENTITY
+	var prone := _player.stance == Player.Stance.PRONE
+	transform = PRONE if crawling or prone else Transform3D.IDENTITY
+	if not crawling:
+		if _player.stance == Player.Stance.CROUCH:
+			position.y = -0.5
+		if prone:
+			position += _player._lean_offset * _player.global_basis
+		elif not is_zero_approx(_player.lean):
+			var side := _player._lean_offset * _player.global_basis
+			transform = transform.rotated(Vector3.UP.cross(side.normalized()), side.length() / _player._eye_level())
 	_shoot_left = maxf(0.0, _shoot_left - delta)
 	if crawling or reviving or unarmed or _player.healing:
 		_finish_reload()
@@ -83,12 +92,27 @@ func _process(delta: float) -> void:
 		_hit = 0.0
 		_throw = 1.0
 		return
-	view_pitch = asin(clampf(-_player.camera_rig.global_basis.z.y, -1.0, 1.0))
+	view_pitch = _player._pitch + _player._punch.x
+	if prone:
+		view_pitch += 1.43
 	var aiming := _player.weapons.ads_amount > 0.05 or _shoot_left > 0.0
 	var motion := Vector3.ZERO if _player.frozen else _player.velocity * _player.global_basis
-	animate(delta, motion, aiming and _reload_duration <= 0.0, 1.0)
+	animate(delta, motion, (aiming or prone) and _reload_duration <= 0.0, 1.0)
 	if _player.healing and not crawling and not reviving:
 		_show_kit()
+
+func _step(i: int, side: float, torso: Transform3D, pace: float, sprint: float, strafe: float, pivot: float) -> void:
+	if not _player or _player.stance != Player.Stance.CROUCH:
+		super._step(i, side, torso, pace, sprint, strafe, pivot)
+		return
+	# Keep the feet planted while the local torso drops; the shared rig stays unchanged.
+	var hip := torso.origin + Vector3(side * 0.108, -0.034, 0)
+	var swing := sin(_stride) * side
+	var lift := maxf(0.0, cos(_stride) * side) * pace
+	var ankle := Vector3(side * 0.18, 0.604 + 0.09 * lift, side * 0.09)
+	ankle += _travel * (0.22 * swing)
+	var knee := _bend(hip, ankle, Vector3(side * 0.45, 0, -1), 0.389)
+	_leg(i, hip, knee, ankle, Vector3(-0.4 * lift, -side * 0.18, 0))
 
 func _show_kit() -> void:
 	if not _kit:
