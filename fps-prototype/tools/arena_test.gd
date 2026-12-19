@@ -130,6 +130,45 @@ func _test_remote_hands(fists: Dictionary, healing: Dictionary, healed: Dictiona
 	check(not proxy._kit.visible and proxy.avatar.heal_progress == 0, "remote treatment clears on completion")
 	proxy.free()
 
+func _test_movement(arena) -> void:
+	var player: Player = arena._actors[0]
+	var head: CollisionShape3D = player.get_node("HitHead/CollisionShape3D")
+	var torso: CollisionShape3D = player.get_node("HitBody/CollisionShape3D")
+	var rival: CollisionShape3D = arena._actors[4].get_node("HitBody/CollisionShape3D")
+	arena.accept_frame(9, {"seq":1, "tap_crouch":true, "lean_right":true, "pitch":9.0})
+	await frames(4)
+	var crouch: Dictionary = arena.state().actors[0]
+	check(crouch.ack == 1 and crouch.stance == Player.Stance.CROUCH and crouch.lean > 0.0
+		and crouch.pitch == Player.MAX_PITCH, "one crouch tap and held right lean survive multiple ticks")
+	check(head.global_position.is_equal_approx(player.aim_point(true)) and torso.position.x > 0.0
+		and torso.shape.height < rival.shape.height, "leaning crouch moves only that player's shot zones")
+	arena.accept_frame(9, {"lean_left":true, "pitch":-9.0})
+	await frames(10)
+	check(player.lean_amount < 0.0 and player._pitch == Player.MIN_PITCH, "left lean and lower pitch limit")
+	arena.accept_frame(9, {"tap_prone":true, "yaw":0.8, "stance":0, "lean":1.0, "vault":0.5})
+	await frames(3)
+	var prone: Dictionary = arena.state().actors[0]
+	check(prone.stance == Player.Stance.PRONE and prone.lean == 0.0 and prone.vault == 0.0
+		and prone.yaw == player.rotation.y and prone.view_yaw == 0.8 and prone.yaw != prone.view_yaw,
+		"authority decides prone pose and keeps body and view yaw distinct")
+	var proxy := preload("res://scenes/bot.tscn").instantiate()
+	proxy.set_script(preload("res://scripts/networking/remote_actor.gd"))
+	add_child(proxy)
+	proxy.setup(0, 0, "Blue", false)
+	proxy.update(crouch, true)
+	check(proxy.avatar.stance == crouch.stance and proxy.avatar.lean_amount == crouch.lean,
+		"remote operator receives stance and lean")
+	proxy.update(prone, false)
+	check(proxy.get_node("HitHead/CollisionShape3D").global_position.is_equal_approx(proxy.aim_point(true))
+		and head.global_position.is_equal_approx(player.aim_point(true)) and head.position.z < 0.0
+		and proxy.get_node("HitBody/CollisionShape3D").transform.is_equal_approx(torso.transform),
+		"prone shot zones match on the server and remote operator")
+	proxy.free()
+	arena.accept_frame(9, {"tap_prone":true, "lean_right":1})
+	await frames(3)
+	check(player.stance == Player.Stance.STAND and player.lean_amount == 0.0
+		and torso.shape.height == rival.shape.height, "stand restores hitboxes and non-boolean lean is rejected")
+
 func _ready() -> void:
 	_test_room_mods()
 	await _test_active_mods(false)
@@ -161,6 +200,7 @@ func _ready() -> void:
 	arena.accept_frame(9, {"damage":999, "hp":1, "x":0, "p":[0,0,0], "buy":"armor"})
 	await frames(3)
 	check(b.health == 200 and a.health == 200 and a.armor == 0 and a.position.z > 19, "client cannot set position, damage or gear")
+	await _test_movement(arena)
 	arena.accept_frame(9, {"tap_fire":true, "pitch":-0.12, "look":0.0})
 	await frames(3)
 	check(b.health == 173 and a.weapons.mag() == 29, "authority resolves a body hit against a vest")

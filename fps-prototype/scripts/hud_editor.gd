@@ -5,7 +5,12 @@ signal closed
 const UI := preload("res://scripts/game_ui.gd")
 const Layout := preload("res://scripts/touch_layout.gd")
 const HINT := "Drag Quatra or a button to move it. Select it to adjust its size."
-const NAMES := {&"view_toggle": "CAMERA", &"shoulder": "SHOULDER", &"swap": "SWAP"}
+const NAMES := {&"view_toggle": "FPP / TPP", &"free_look": "FREE LOOK", &"prone": "STANCE",
+		&"lean_left": "LEAN LEFT", &"lean_right": "LEAN RIGHT", &"swap": "SWAP"}
+const GESTURES := {
+	&"free_look": "Tap to swap shoulders in TPP. Hold and drag to look around.",
+	&"prone": "Tap to go prone. Swipe up to crouch. Repeat to stand.",
+}
 const NO_DRAG := -2
 const MOUSE := -1
 
@@ -86,6 +91,7 @@ func _apply() -> void:
 
 func _select(key: StringName) -> void:
 	_selected = key
+	_hint.text = GESTURES.get(key, HINT)
 	_name_label.text = NAMES.get(key, String(key).to_upper())
 	var edit: Vector3 = _edits.get(key, Vector3.ONE)
 	_slider.set_value_no_signal(roundi(edit.z * 100))

@@ -20,7 +20,10 @@ const DEFAULTS := {
 	&"run": Vector3(180, 340, 42),
 	&"medkit": Vector3(348, 548, 40),
 	&"view_toggle": Vector3(173, 62, 32),
-	&"shoulder": Vector3(257, 62, 32),
+	&"free_look": Vector3(-92, -478, 36),
+	&"lean_left": Vector3(-400, -411, 36),
+	&"lean_right": Vector3(-311, -411, 36),
+	&"prone": Vector3(-408, -80, 46),
 	&"pause": Vector3(81, 62, 36),
 }
 
@@ -39,7 +42,10 @@ static func read_file(path: String) -> Dictionary:
 	var result := {}
 	if cfg.load(path) == OK:
 		for key: StringName in DEFAULTS.keys() + [QUATRA]:
-			var value = cfg.get_value("buttons", key, false)
+			var saved := key
+			if key == &"free_look" and not cfg.has_section_key("buttons", key):
+				saved = &"shoulder"
+			var value = cfg.get_value("buttons", saved, false)
 			if value is Vector3 and value.is_finite():
 				result[key] = value.clamp(Vector3(0, 0, MIN_SCALE), Vector3(1, 1, MAX_SCALE))
 	return result

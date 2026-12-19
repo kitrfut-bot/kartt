@@ -133,7 +133,7 @@ func part_sandbox() -> void:
 	config.set_value("settings", "frame_limit", 52)
 	config.set_value("settings", "fov", "invalid")
 	Settings.restore(config)
-	check(Settings.quality == 4 and Settings.frame_limit == 60 and Settings.fov == 80.0,
+	check(Settings.quality == 4 and Settings.frame_limit == 60 and Settings.fov == 90.0,
 			"out-of-range and invalid preferences fall back to safe values")
 	Settings.quality = original
 	Settings.apply_graphics()
@@ -185,7 +185,7 @@ func part_sandbox() -> void:
 	player._apply_look(Vector2(0.0, 10.0))
 	await get_tree().process_frame
 	await get_tree().process_frame
-	check(absf(player.camera_rig.global_rotation.x + deg_to_rad(85.0)) < 0.01, "pitch clamps at 85 degrees")
+	check(absf(player.camera_rig.global_rotation.x + deg_to_rad(60.0)) < 0.01, "downward pitch clamps at -60 degrees")
 	player.teleport(START, 0.0)
 	await frames(10)
 
