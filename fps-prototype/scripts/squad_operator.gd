@@ -59,6 +59,9 @@ func throw_item() -> void:
 func fire() -> Vector3:
 	_kick = 1.0
 	_shot_age = 0.0
+	return muzzle_position()
+
+func muzzle_position() -> Vector3:
 	if _shotgun:
 		return _shotgun.to_global(Art.tip(_kind))
 	return to_global(rig.get_bone_pose(prop) * Vector3(0, 0, -_tip))

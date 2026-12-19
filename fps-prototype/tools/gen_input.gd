@@ -56,7 +56,6 @@ func _initialize() -> void:
 	_add("grenade", [_key(KEY_G), _pad_button(JOY_BUTTON_DPAD_LEFT)])
 	_add("revive", [_key(KEY_E), _pad_button(JOY_BUTTON_B)])
 	_add("view_toggle", [_key(KEY_V), _pad_button(JOY_BUTTON_DPAD_UP)])
-	_add("shoulder", [_key(KEY_C), _pad_button(JOY_BUTTON_DPAD_DOWN)])
 	var err := ProjectSettings.save()
 	print("project.godot saved, error code: ", err)
 	quit(err)
