@@ -4,12 +4,18 @@ extends "res://scripts/squad_mesh.gd"
 const TIPS := {&"rifle": 0.535, &"smg": 0.45, &"sniper": 0.708, &"pistol": 0.145}
 var crawling := false
 var reviving := false
+var stance := 0
+var lean_amount := 0.0
+var vault_progress := 0.0
 var unarmed := false
 var heal_progress := 0.0
 var turn_rate := 0.0
 var carry_side := 0.0
 var reload_progress := 0.0
 var view_pitch := 0.0
+var _posture := 0.0
+var _prone := 0.0
+var _vault := 0.0
 var _turn := 0.0
 var _revive := 0.0
 var _throw := 1.0
@@ -79,6 +85,9 @@ func animate(dt: float, velocity: Vector3, attack: bool, windup := 0.0) -> void:
 	var speed := _travel.length()
 	var breath := sin(_phase) * 0.006
 	if crawling:
+		_posture = 0.0
+		_prone = 0.0
+		_vault = 0.0
 		_stride = fmod(_stride + dt * speed * 21.0, TAU)
 		_aim = 0.0
 		_crawl_pose(breath, minf(1.0, speed * 4.0))
@@ -107,6 +116,8 @@ func animate(dt: float, velocity: Vector3, attack: bool, windup := 0.0) -> void:
 			-0.105 - 0.15 * _aim + twist * (1.0 - 0.7 * _aim) - 0.36 * tend,
 			-0.058 * sway - 0.125 * strafe - 0.075 * _hit - 0.08 * _turn)),
 			Vector3(0.032 * sway, 0.87 + bob + breath - 0.03 * _aim - 0.10 * tend, 0))
+	if stance != 0 or _posture > 0.0 or lean_amount != 0.0 or vault_progress > 0.0 or _vault > 0.0:
+		torso = _movement_pose(torso, dt, breath, sway)
 	if _revive > 0.0:
 		torso.origin.y -= _revive * (0.40 + 0.023 * sin(_phase * 4.0))
 		torso.basis = torso.basis.rotated(Vector3.RIGHT, -0.49 * _revive)
@@ -116,6 +127,8 @@ func animate(dt: float, velocity: Vector3, attack: bool, windup := 0.0) -> void:
 	var head := Transform3D(Basis.from_euler(Vector3(pitch + breath - 0.077 * _aim + _hit * 0.21,
 			sin(_phase * 0.77) * 0.08 * (1.0 - _aim) - 0.10 * _turn - 0.48 * tend, -0.035 * sway + 0.087 * _aim)),
 			torso * Vector3(0.012 * _aim, 0.729, -0.027 - 0.034 * _aim))
+	if lean_amount != 0.0 and not reviving:
+		head.basis = head.basis.rotated(Vector3.FORWARD, deg_to_rad(Player.CONFIG.lean_degrees) * lean_amount)
 	rig.set_bone_pose(_head, head)
 	rig.set_bone_pose(hat, head)
 
@@ -131,12 +144,19 @@ func animate(dt: float, velocity: Vector3, attack: bool, windup := 0.0) -> void:
 	if _pistol:
 		grip = Vector3(0.025, 0.34, -0.355).lerp(Vector3(-0.096, 0.619, -0.469), _aim)
 	grip += Vector3(0.04, -0.09, 0.04) * sprint * (1.0 - _aim)
+	# In prone, work in an upright frame at the shoulders instead of pointing the hands into the floor.
+	var upper := torso
+	if _prone > 0.0:
+		upper.basis = torso.basis.slerp(Basis.IDENTITY, _prone)
+		upper.origin += (torso.basis.y - upper.basis.y) * 0.5
+		carry = carry.lerp(Vector3(-0.06 + breath, 0.08, 0.1), _prone)
+		grip = grip.lerp(Vector3(0.11, 0.38 + 0.09 * _aim, -0.36), _prone)
 	var reload_weight := smoothstep(0.0, 0.21, reload_progress) * (1.0 - smoothstep(0.75, 1.0, reload_progress))
 	if _kind == &"m590":
 		reload_weight *= 0.58
 	carry = carry.lerp(Vector3(0.28, 0.48, 0.65), reload_weight)
 	grip = grip.lerp(Vector3(0.1, 0.44, -0.36), reload_weight)
-	var item := Transform3D(Basis.from_euler(carry.lerp(raised, _aim)), torso * grip)
+	var item := Transform3D(Basis.from_euler(carry.lerp(raised, _aim)), upper * grip)
 	item.origin += item.basis.z * _kick * 0.046
 	var motion := Transform3D.IDENTITY
 	if _revive > 0.5 or unarmed or treating:
@@ -174,11 +194,16 @@ func animate(dt: float, velocity: Vector3, attack: bool, windup := 0.0) -> void:
 				var wrap_hand := Vector3(0.19, 0.37 + 0.075 * sin(wrap), -0.33 + 0.065 * cos(wrap))
 				var forearm := Vector3(0.22, 0.56 + 0.035 * cos(wrap), -0.36)
 				fist = fist.lerp(wrap_hand if i == 0 else forearm, tend)
-			hand = torso.translated_local(fist).rotated_local(Vector3.RIGHT, 0.75 - 0.6 * pump * pace)
+			hand = upper.translated_local(fist).rotated_local(Vector3.RIGHT, 0.75 - 0.6 * pump * pace)
 		if i == 0:
-			if _kind != &"m590":
+			if _vault > 0.0 and not (attack or treating or reload_progress > 0.0 or _throw < 1.0):
+				hand.origin = hand.origin.lerp(torso.origin + Vector3(-0.29, -0.08, -0.36), _vault)
+			if _kind != &"m590" and reload_weight > 0.0:
 				var reach := sin(reload_progress * PI) * reload_weight
-				hand.origin = hand.origin.lerp(Vector3(-0.13, 0.97, -0.25), reach)
+				var belt := Vector3(-0.13, 0.97, -0.25)
+				if _posture > 0.0 or lean_amount != 0.0:
+					belt = upper * Vector3(-0.13, 0.17, -0.25)
+				hand.origin = hand.origin.lerp(belt, reach)
 			if _throw < 1.0:
 				var arc := smoothstep(0.15, 0.72, _throw) * 2.7
 				var toss := shoulder + Vector3(-0.12, cos(arc), -sin(arc)) * 0.55
@@ -189,6 +214,30 @@ func animate(dt: float, velocity: Vector3, attack: bool, windup := 0.0) -> void:
 
 		_step(i, side, torso, pace, sprint, strafe, pivot)
 
+func _movement_pose(torso: Transform3D, dt: float, breath: float, sway: float) -> Transform3D:
+	# Pass through the crouch on the way down and back up.
+	_posture = move_toward(_posture, float(stance) if not reviving else 0.0, dt * 7.0)
+	var crouch := smoothstep(0.0, 1.0, _posture) * (1.0 - _revive)
+	_prone = smoothstep(1.0, 2.0, _posture) * (1.0 - _revive)
+	_vault = sin(PI * vault_progress) if vault_progress > 0.0 and not reviving else 0.0
+	if crouch > 0.0:
+		torso.origin += Vector3(0, Player.CONFIG.eyes.y - Player.CONFIG.eyes.x + 0.08, 0.20) * crouch
+		torso.basis = torso.basis.rotated(Vector3.RIGHT, -0.28 * crouch)
+	if _prone > 0.0:
+		var flat := Basis.from_euler(Vector3(-1.10 + breath, -0.11 * sway, 0.0))
+		var hips := Player.pose_offset(Player.Stance.PRONE, 0.0, true) - flat * Vector3(0, 0.729, -0.027)
+		hips += Vector3(0.045 * sway, breath, 0)
+		torso = torso.interpolate_with(Transform3D(flat, hips), _prone)
+	if _vault > 0.0:
+		torso.origin.y -= 0.12 * _vault
+		torso.basis = torso.basis.rotated(Vector3.RIGHT, -0.45 * _vault)
+	if lean_amount != 0.0 and not reviving:
+		var upright := torso.basis.y
+		torso.basis = torso.basis.rotated(Vector3.FORWARD, deg_to_rad(Player.CONFIG.lean_degrees) * 2.0 * lean_amount)
+		torso.origin += (upright - torso.basis.y) * 0.729
+		torso.origin.x += Player.CONFIG.lean_distance * lean_amount
+	return torso
+
 func _step(i: int, side: float, torso: Transform3D, pace: float, sprint: float, strafe: float, pivot: float) -> void:
 	var swing := sin(_stride) * side
 	var lift := maxf(0.0, cos(_stride) * side) * (pace + 0.5 * absf(pivot))
@@ -198,14 +247,32 @@ func _step(i: int, side: float, torso: Transform3D, pace: float, sprint: float, 
 	ankle.x += strafe * swing * (0.24 if strafe * swing * side > 0.0 else 0.095)
 	ankle.z += _travel.z * (0.33 - 0.04 * sprint) * swing + 0.105 * sprint * lift
 	ankle = ankle.rotated(Vector3.UP, 0.16 * pivot + 0.35 * pivot * lift)
+	var angles := Vector3(-(0.55 + 0.48 * sprint) * lift, yaw - side * 0.158, 0)
+	var pole := Vector3(side * 0.24, 0, -1).rotated(Vector3.UP, yaw)
+	if _posture > 0.0:
+		var low := minf(1.0, _posture)
+		ankle.x += side * 0.05 * low
+		ankle.z = lerpf(ankle.z, ankle.z * 0.62 + side * 0.055, low)
+		pole += Vector3(side * 0.28, 0.45, 0) * low
+	if _vault > 0.0:
+		var tuck := Vector3(side * 0.21, 0.45 - side * 0.12, 0.28 * side + 0.19 * cos(PI * vault_progress))
+		ankle = ankle.lerp(tuck, _vault)
+		angles.x -= 0.65 * _vault
+		pole.y += 0.75 * _vault
 	if _revive > 0.0:
 		var foot := Vector3(-0.18, 0.104, -0.44) if i == 0 else Vector3(0.18, 0.104, 0.36)
 		ankle = ankle.lerp(foot, _revive)
 	var hip := torso.origin + Vector3(side * 0.108, -0.034, 0).rotated(Vector3.UP, yaw + 0.12 * sin(_stride) * pace)
-	var knee := _bend(hip, ankle, Vector3(side * 0.24, 0, -1).rotated(Vector3.UP, yaw), 0.389)
+	var knee := _bend(hip, ankle, pole, 0.389)
+	if _prone > 0.0:
+		var step := (_travel * 3.5).limit_length() * swing
+		var knee_out := side * (0.25 - 0.10 * step.z) + 0.09 * step.x
+		knee = knee.lerp(Vector3(knee_out, 0.13, hip.z + 0.33 + 0.05 * step.z), _prone)
+		ankle = ankle.lerp(Vector3(side * 0.23 + 0.12 * step.x, 0.22 + 0.10 * lift, hip.z + 0.70 + 0.11 * step.z), _prone)
+		angles = angles.lerp(Vector3(-1.1, -side * 0.19, 0), _prone)
 	if i == 1:
 		knee = knee.lerp(Vector3(0.16, 0.105, 0.0), _revive)
-	_leg(i, hip, knee, ankle, Vector3(-(0.55 + 0.48 * sprint) * lift, yaw - side * 0.158, 0))
+	_leg(i, hip, knee, ankle, angles)
 
 # The downed model is already tilted by its actor; negative local Z reaches the ground.
 func _crawl_pose(breath: float, speed: float) -> void:

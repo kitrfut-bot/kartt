@@ -69,6 +69,7 @@ func _ready() -> void:
 	body._process(0.2)
 	check(not body._kit.visible and rig.get_bone_pose_scale(body.prop).x > 0.9, "ending treatment restores carry")
 	player.weapons.set_loadout(Catalog.weapon(&"rifle"))
+	_test_movement(player, body)
 	for side in [-1.0, 1.0]:
 		player._shoulder_blend = side
 		body._process(0.3)
@@ -144,6 +145,59 @@ func _ready() -> void:
 	body._process(0.3)
 	check(body.transform == Transform3D.IDENTITY, "round reset clears fall")
 	get_tree().quit(failures)
+
+func _test_movement(player: Player, body: Avatar) -> void:
+	var rig := body.rig
+	var head := rig.find_bone("Head")
+	var foot := rig.find_bone("BootR")
+	var left := rig.find_bone("BootL")
+	var collider: CollisionShape3D = player.get_node("CollisionShape3D")
+	var original := collider.transform
+	player.stance = Player.Stance.CROUCH
+	body._process(0.05)
+	var midway := rig.get_bone_pose(head).origin.y
+	body._process(0.25)
+	var low := rig.get_bone_pose(head).origin
+	check(midway > low.y and midway < Player.CONFIG.eyes.x and absf(low.y - Player.CONFIG.eyes.y) < 0.06
+			and rig.get_bone_pose(foot).origin.y < 0.12, "crouch lowers the head smoothly over planted feet")
+	for side in [-1.0, 1.0]:
+		player.lean_amount = side
+		body._process(0.2)
+		var offset := rig.get_bone_pose(head).origin.x - low.x
+		check(absf(offset - side * Player.CONFIG.lean_distance) < 0.04 and rig.get_bone_pose(foot).origin.y < 0.12,
+				"lean %s tracks the eye offset without shifting the feet" % side)
+	player.lean_amount = 0.0
+	player.stance = Player.Stance.PRONE
+	body._process(0.3)
+	var prone := rig.get_bone_pose(head).origin
+	var boot := rig.get_bone_pose(foot).origin
+	var carry := rig.get_bone_pose(body.prop)
+	check(prone.distance_to(Player.pose_offset(Player.Stance.PRONE, 0.0, true)) < 0.05 and boot.z > 0.95
+			and body.transform == Transform3D.IDENTITY and carry.basis.x.length() > 0.9, "prone faces forward with feet behind and rifle visible")
+	player.weapons.ads_amount = 1.0
+	body._process(0.3)
+	var aimed := rig.get_bone_pose(body.prop)
+	check(aimed.origin.y > carry.origin.y and absf(aimed.basis.z.x) < 0.01, "prone raises the rifle to aim")
+	player.rotation.y = PI * 0.5
+	player.velocity = player.global_basis.x * Player.CONFIG.prone_speed
+	body._process(0.25)
+	var step := rig.get_bone_pose(foot).origin
+	body._process(0.25)
+	check(body._travel.x > 0.1 and absf(body._travel.z) < 0.01 and not step.is_equal_approx(rig.get_bone_pose(foot).origin),
+			"prone strafe steps in body space")
+	player.rotation.y = 0.0
+	player.velocity = Vector3.ZERO
+	player.weapons.ads_amount = 0.0
+	player.stance = Player.Stance.STAND
+	player.vault_progress = 0.5
+	body._process(0.4)
+	check(rig.get_bone_pose(foot).origin.y > 0.3 and rig.get_bone_pose(left).origin.y > 0.5, "vault tucks both legs")
+	body.throw_item()
+	body._process(0.1)
+	check(rig.get_bone_pose(rig.find_bone("HandL")).origin.y > 1.5, "throw overrides the vault brace")
+	player.vault_progress = 0.0
+	body._process(0.5)
+	check(rig.get_bone_pose(foot).origin.y < 0.12 and collider.transform == original, "landing plants boots without posing collision")
 
 func _test_shotgun(player: Player, body: Avatar, kind: StringName) -> void:
 	var controller := player.weapons

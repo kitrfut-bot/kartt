@@ -17,13 +17,15 @@ const Layout := preload("res://scripts/touch_layout.gd")
 const Rack := preload("res://scripts/weapon_rack.gd")
 
 const STICK_R := 95.0                ## stick radius in 720p design pixels (scaled with screen height)
-const LOOK_SWEEP := 3.4              ## radians turned per screen-height of finger travel
 const STICK_DEADZONE := 0.10         ## gate only; Input.get_vector applies the shaped deadzone
 const SPRINT_ON := 0.95
 const SPRINT_OFF := 0.85
 const LOCK_AFTER := 1.2
 const LOCK_FORWARD := -0.8
-const RUN_BREAKS := [&"move_back", &"aim", &"fire", &"revive", &"grenade", &"medkit"]
+const RUN_BREAKS := [&"move_back", &"aim", &"fire", &"revive", &"grenade", &"medkit",
+		&"crouch", &"prone", &"lean_left", &"lean_right"]
+const EYE_TAP_TIME := 0.3
+const STANCE_SWIPE := 24.0
 
 static var _icons := {}
 
@@ -41,6 +43,15 @@ var _stick_vec := Vector2.ZERO
 var _look_id := -1
 var _btn_touch := {}                  ## touch index -> button name
 var _down := {}                       ## button name -> true while pressed (for drawing)
+var _eye_origin := Vector2.ZERO
+var _eye_tap_left := 0.0
+var _stance_y := 0.0
+var _crouch_swipe := false
+var _third_person := true
+var _stance := Player.Stance.STAND
+var _lean_side := 0.0
+var _standing := true
+var _view_locked := false
 var _aim_on := false
 var _sprint_on := false
 var _run_locked := false
@@ -98,7 +109,17 @@ func _exit_tree() -> void:
 # ------------------------------------------------------------------ layout
 
 func _layout(size: Vector2) -> Dictionary:    # name -> [centre, radius]
-	return Layout.buttons(size, Layout.current())
+	var buttons := Layout.buttons(size, Layout.current())
+	if _player:
+		if _player.rules.camera_mode != 0:
+			buttons.erase(&"view_toggle")
+		if not _player.is_standing():
+			buttons.erase(&"free_look")
+			buttons.erase(&"prone")
+		if not _player.is_standing() or _player.stance == Player.Stance.PRONE:
+			buttons.erase(&"lean_left")
+			buttons.erase(&"lean_right")
+	return buttons
 
 func _button_at(pos: Vector2, size: Vector2) -> StringName:
 	return Layout.button_at(pos, _layout(size))
@@ -145,7 +166,7 @@ func _touch_down(index: int, pos: Vector2, size: Vector2) -> void:
 	if button == &"":
 		button = Rack.action_at(pos, size, _player.weapons)
 	if button != &"":
-		_press_button(index, button)
+		_press_button(index, button, pos)
 	elif pos.x <= size.x * 0.4:
 		if _stick_id != -1 or pos.y <= size.y * 0.25:
 			return
@@ -175,10 +196,23 @@ func _touch_up(index: int) -> void:
 		_release_button(index)
 
 func _touch_drag(e: InputEventScreenDrag, size: Vector2) -> void:
+	var button: StringName = _btn_touch.get(e.index, &"")
 	if e.index == _stick_id:
 		_move_stick(e.position, size)
-	elif e.index == _look_id or (_look_id == -1 and _btn_touch.get(e.index) == &"fire"):
-		_player.touch_look(e.relative / size.y * LOOK_SWEEP * look_sensitivity * Settings.sensitivity)
+	elif button == &"prone":
+		if _stance_y - e.position.y >= STANCE_SWIPE * size.y / 720.0:
+			_crouch_swipe = true
+	elif button == &"free_look":
+		if _eye_tap_left > 0.0 and e.position.distance_to(_eye_origin) < size.y / 120.0:
+			return
+		_eye_tap_left = 0.0
+		if _player._looking_around():
+			_look(e.relative, size)
+	elif not _down.has(&"free_look") and (e.index == _look_id or (_look_id == -1 and button == &"fire")):
+		_look(e.relative, size)
+
+func _look(relative: Vector2, size: Vector2) -> void:
+	_player.touch_look(relative / size.y * Player.CONFIG.touch_sweep * look_sensitivity * Settings.sensitivity)
 
 func _move_stick(pos: Vector2, size: Vector2) -> void:
 	var radius := STICK_R * size.y / 720.0
@@ -226,6 +260,24 @@ func _set_run_locked(locked: bool) -> void:
 func _physics_process(delta: float) -> void:
 	if not enabled or not _active or not _player:
 		return
+	_eye_tap_left = maxf(0.0, _eye_tap_left - delta)
+	var standing := _player.is_standing()
+	var locked := _player.rules.camera_mode != 0
+	var lean := signf(_player.lean_amount)
+	if _standing != standing or _view_locked != locked or _stance != _player.stance:
+		_standing = standing
+		_view_locked = locked
+		_stance = _player.stance
+		var visible_buttons := _layout(_ui.size)
+		for index in _btn_touch.keys():
+			var button: StringName = _btn_touch[index]
+			if Layout.DEFAULTS.has(button) and not visible_buttons.has(button):
+				_release_button(index, true)
+		_ui.queue_redraw()
+	if _third_person != _player.third_person or _lean_side != lean:
+		_third_person = _player.third_person
+		_lean_side = lean
+		_ui.queue_redraw()
 	if _medkits != _player.medkits or _heal_progress != _player.heal_progress or _unarmed != _player.weapons.unarmed:
 		_unarmed = _player.weapons.unarmed
 		if _aim_on and (_unarmed or _player.healing):
@@ -250,11 +302,23 @@ func _set_axis(action: StringName, strength: float) -> void:
 		_axis[action] = strength
 		_send(action, strength > 0.0, strength)
 
-func _press_button(index: int, button: StringName) -> void:
+func _press_button(index: int, button: StringName, pos: Vector2) -> void:
+	if _down.has(button):
+		return
 	if button == &"aim" and (_player.weapons.unarmed or _player.healing):
 		return
 	_btn_touch[index] = button
 	_down[button] = true
+	if button == &"free_look":
+		_eye_origin = pos
+		_eye_tap_left = EYE_TAP_TIME
+		# A drag can arrive in this same input batch, before queued action events.
+		Input.action_press(button)
+		return
+	if button == &"prone":
+		_stance_y = pos.y
+		_crouch_swipe = false
+		return
 	if button == &"run":
 		_set_run_locked(not _run_locked and _can_lock_run())
 		return
@@ -266,10 +330,23 @@ func _press_button(index: int, button: StringName) -> void:
 		_fire_on = true
 	_send(button, true)
 
-func _release_button(index: int) -> void:
+func _tap(action: StringName) -> void:
+	_send(action, true)
+	_send(action, false)
+
+func _release_button(index: int, canceled := false) -> void:
 	var button: StringName = _btn_touch[index]
 	_btn_touch.erase(index)
 	_down.erase(button)
+	if button == &"free_look":
+		Input.action_release(button)
+		if not canceled and _eye_tap_left > 0.0 and _player.is_standing() and _player.third_person:
+			_tap(&"shoulder")
+		return
+	if button == &"prone":
+		if not canceled and _player.is_standing():
+			_tap(&"crouch" if _crouch_swipe else &"prone")
+		return
 	if button in [&"aim", &"run"]:
 		return
 	if button == &"fire":
@@ -284,7 +361,7 @@ func _release_all() -> void:
 	_sprint_time = 0.0
 	for index in _btn_touch.keys():
 		if _btn_touch[index] not in [&"pause", &"fire"]:
-			_release_button(index)
+			_release_button(index, true)
 	_btn_touch.clear()
 	_down.clear()
 	for a: StringName in _axis:
@@ -310,8 +387,40 @@ func _send(action: StringName, pressed: bool, strength := 1.0) -> void:
 
 # ------------------------------------------------------------------ drawing
 
-static func draw_button_icon(canvas: Control, key: StringName, c: Vector2, r: float, ink: Color) -> void:
-	if key == &"run":
+static func draw_button_icon(canvas: Control, key: StringName, c: Vector2, r: float, ink: Color,
+		third_person := true, stance := Player.Stance.STAND) -> void:
+	if key == &"view_toggle":
+		canvas.draw_string(GameUI.BOLD, c + Vector2(-1, 0.20) * r, "FPP" if third_person else "TPP",
+				HORIZONTAL_ALIGNMENT_CENTER, 2 * r, roundi(0.61 * r), ink)
+	elif key == &"free_look":
+		var offset := Vector2.DOWN * 0.33 * r
+		canvas.draw_arc(c - offset, 0.66 * r, PI / 6, 5 * PI / 6, 24, ink, 0.09 * r, true)
+		canvas.draw_arc(c + offset, 0.66 * r, 7 * PI / 6, 11 * PI / 6, 24, ink, 0.09 * r, true)
+		canvas.draw_circle(c, 0.18 * r, ink, true, -1, true)
+	elif key == &"lean_left" or key == &"lean_right":
+		var side := -1.0 if key == &"lean_left" else 1.0
+		var wall := c - Vector2(side * 0.50, 0) * r
+		var shoulder := c + Vector2(side * 0.14, -0.07) * r
+		canvas.draw_line(wall - Vector2.DOWN * 0.53 * r, wall + Vector2.DOWN * 0.53 * r, ink, 0.09 * r, true)
+		canvas.draw_circle(c + Vector2(side * 0.30, -0.42) * r, 0.18 * r, ink, true, -1, true)
+		canvas.draw_line(c + Vector2(-side * 0.15, 0.54) * r, shoulder, ink, 0.18 * r, true)
+		canvas.draw_polyline(PackedVector2Array([c + Vector2(-side * 0.23, 0.12) * r, shoulder,
+				c + Vector2(side * 0.43, 0.30) * r]), ink, 0.12 * r, true)
+	elif key == &"prone":
+		canvas.draw_polyline(PackedVector2Array([c + Vector2(-0.20, -0.52) * r, c + Vector2(0, -0.68) * r,
+				c + Vector2(0.20, -0.52) * r]), ink, 0.08 * r, true)
+		var swipe := "STAND" if stance == Player.Stance.CROUCH else "CROUCH"
+		canvas.draw_string(GameUI.BOLD, c + Vector2(-1, -0.07) * r, swipe,
+				HORIZONTAL_ALIGNMENT_CENTER, 2 * r, roundi(0.38 * r), ink)
+		if stance == Player.Stance.PRONE:
+			canvas.draw_string(GameUI.BOLD, c + Vector2(-1, 0.44) * r, "STAND",
+					HORIZONTAL_ALIGNMENT_CENTER, 2 * r, roundi(0.41 * r), ink)
+		else:
+			canvas.draw_circle(c + Vector2(0.39, 0.18) * r, 0.13 * r, ink, true, -1, true)
+			canvas.draw_polyline(PackedVector2Array([c + Vector2(-0.64, 0.45) * r, c + Vector2(-0.12, 0.45) * r,
+					c + Vector2(0.17, 0.25) * r, c + Vector2(0.28, 0.45) * r, c + Vector2(0.63, 0.45) * r]),
+					ink, 0.11 * r, true)
+	elif key == &"run":
 		for i in 2:
 			var peak := c - Vector2(0, 0.58 - i * 0.26) * r
 			canvas.draw_polyline(PackedVector2Array([peak + Vector2(-0.36, 0.22) * r, peak,
@@ -351,6 +460,8 @@ func _draw_ui() -> void:
 		var r: float = layout[key][1]
 		var active := _down.has(key) or (key == &"aim" and _aim_on)
 		active = active or (key == &"run" and _run_locked) or (key == &"medkit" and _heal_progress > 0)
+		active = active or (key == &"prone" and _stance != Player.Stance.STAND)
+		active = active or (key == &"lean_left" and _lean_side < 0.0) or (key == &"lean_right" and _lean_side > 0.0)
 		var color := Color("eebb55df") if active or key == &"fire" else Color("efefdaa6")
 		_ui.draw_circle(c, r, Color("c3944491") if active else Color("181b1680"))
 		_ui.draw_arc(c, r, 0, TAU, 56, color, 2.5 * u, true)
@@ -361,7 +472,7 @@ func _draw_ui() -> void:
 			_ui.draw_arc(c, r, -PI / 2.0, -PI / 2.0 + TAU * progress, 56, GameUI.GOLD, 5.0 * u, true)
 		var empty := key == &"medkit" and _medkits == 0
 		var dim := empty or ((_unarmed or _heal_progress > 0.0) and key in [&"run", &"aim", &"fire", &"reload"])
-		draw_button_icon(_ui, key, c, r, Color("ffffff70") if dim else Color("ffffffeb"))
+		draw_button_icon(_ui, key, c, r, Color("ffffff70") if dim else Color("ffffffeb"), _third_person, _stance)
 		var badge := c + Vector2(0.7, 0.7) * r
 		if key == &"medkit":
 			_ui.draw_circle(badge, 0.37 * r, GameUI.INK)
