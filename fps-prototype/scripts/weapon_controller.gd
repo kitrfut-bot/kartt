@@ -68,6 +68,7 @@ var _support: Array[Node3D] = []
 var _lights: Array[OmniLight3D] = []
 var _walk_t := 0.0
 var hit_exclusions: Array[RID] = []
+var third_person_muzzle: Callable
 
 @onready var player: Player = owner as Player
 
@@ -343,20 +344,32 @@ func _hit_mask() -> int:
 		mask |= Combatant.HIT_LAYERS[player.team]
 	return mask
 
-# The shoulder camera picks the reticle target, never the start of the hit query.
-func _aim_basis(eye: Vector3, reach: float) -> Basis:
-	var view := player.camera_rig.global_transform
-	if not player.third_person:
-		return view.basis
-	var end := view.origin - view.basis.z * (reach + eye.distance_to(view.origin))
-	var query := PhysicsRayQueryParameters3D.create(view.origin, end, _hit_mask())
+# Pick the crosshair target first. Cover between the muzzle and target still takes the hit.
+func _aim_basis(origin: Vector3, reach: float) -> Basis:
+	if player.network_driven:
+		return player.camera_rig.global_basis
+	var camera := player.camera
+	var center := camera.get_viewport().get_visible_rect().get_center()
+	var eye := camera.project_ray_origin(center)
+	var forward := camera.project_ray_normal(center)
+	var end := eye + forward * (reach + eye.distance_to(origin))
+	var query := PhysicsRayQueryParameters3D.create(eye, end, _hit_mask())
 	query.collide_with_areas = true
 	query.exclude = hit_exclusions
 	var hit := player.get_world_3d().direct_space_state.intersect_ray(query)
 	var point: Vector3 = hit.get("position", end)
-	if (point - eye).dot(-view.basis.z) <= 0.0:
-		return view.basis
-	return Basis.looking_at(point - eye, view.basis.y)
+	if (point - origin).dot(forward) <= 0.0:
+		return camera.global_basis
+	var back := (origin - point).normalized()
+	var right := camera.global_basis.y.cross(back).normalized()
+	return Basis(right, back.cross(right), back)
+
+func _shot_origin(eye: Vector3) -> Vector3:
+	if player.network_driven:
+		return eye
+	if player.third_person:
+		return third_person_muzzle.call() if third_person_muzzle.is_valid() else eye
+	return _muzzles[_index].global_position
 
 func _tracer(start: Vector3, end: Vector3, id: StringName) -> void:
 	if Settings.evo_level(id) > 0:
@@ -369,11 +382,15 @@ func _tracer(start: Vector3, end: Vector3, id: StringName) -> void:
 func _shoot(w: WeaponData) -> void:
 	_mags[_index] -= 1
 	_since_shot = 0.0
-	var origin := player.aim_point(true)
-	var aim := _aim_basis(origin, w.weapon_range)
+	var eye := player.aim_point(true)
+	var muzzle := _shot_origin(eye)
+	var aim := _aim_basis(muzzle, w.weapon_range)
 	var spread := current_spread()
-	var muzzle := _muzzles[_index].global_position if visible and not player.network_driven else origin
 	var space := player.get_world_3d().direct_space_state
+	# A barrel protruding through a wall must not bypass it.
+	var obstruction := {}
+	if not eye.is_equal_approx(muzzle):
+		obstruction = space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, muzzle, 1))
 	var blocked := false
 	var any_hit := false
 	var killed := false
@@ -381,12 +398,12 @@ func _shoot(w: WeaponData) -> void:
 
 	for i in w.pellets:
 		var dir := Ballistics.cone_direction(aim, spread, _rng)
-		var end := origin + dir * w.weapon_range
-		var q := PhysicsRayQueryParameters3D.create(origin, end, _hit_mask())
+		var end := muzzle + dir * w.weapon_range
+		var q := PhysicsRayQueryParameters3D.create(muzzle, end, _hit_mask())
 		q.collide_with_areas = true
 		q.hit_from_inside = true
 		q.exclude = hit_exclusions
-		var hit := space.intersect_ray(q)
+		var hit := space.intersect_ray(q) if obstruction.is_empty() else obstruction
 		if not hit.is_empty():
 			var point: Vector3 = hit.position
 			var normal: Vector3 = hit.normal
@@ -398,7 +415,7 @@ func _shoot(w: WeaponData) -> void:
 				if player.replica:
 					_tracer(muzzle, end, w.id)
 					continue
-				var dmg := Ballistics.shot_damage(w, origin.distance_to(point)) / w.pellets
+				var dmg := Ballistics.shot_damage(w, eye.distance_to(point)) / w.pellets
 				var res: Dictionary = (collider as HitBox).hit(dmg, point, player, w)
 				if res.get("blocked", false):
 					blocked = true
@@ -422,8 +439,8 @@ func _shoot(w: WeaponData) -> void:
 	_bloom = minf(_bloom + w.shot_bloom, w.max_bloom)
 	_kick = minf(_kick + w.kick_strength, 3.5)
 	_flash_left = 0.05
-	SFX.play_3d(w.sfx, origin, -1.0, w.sfx_pitch * _rng.randf_range(0.96, 1.04))
-	shot_fired.emit(origin, w.noise_radius)
+	SFX.play_3d(w.sfx, eye, -1.0, w.sfx_pitch * _rng.randf_range(0.96, 1.04))
+	shot_fired.emit(eye, w.noise_radius)
 	_emit_ammo()
 	if blocked and not any_hit:
 		body_blocked.emit()
