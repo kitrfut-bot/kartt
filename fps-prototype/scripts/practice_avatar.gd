@@ -59,10 +59,15 @@ func _process(delta: float) -> void:
 		_fall_time = minf(1.0, _fall_time + delta / 0.4)
 		var fall := -PI * 0.5 if _fall_start.origin.z > 0.0 else PI * 0.5
 		var rest := Transform3D(Basis(Vector3.RIGHT, fall), Vector3(0, 0.23, _fall_start.origin.z))
+		if _prone > 0.5:
+			rest = Transform3D(Basis(Vector3.RIGHT, -0.12), Vector3(0, -0.07, 0))
 		transform = _fall_start.interpolate_with(rest, _fall_time * _fall_time)
 		return
 	crawling = _player.knocked
 	reviving = is_instance_valid(_player.revive_target)
+	stance = _player.stance
+	lean_amount = _player.lean_amount
+	vault_progress = _player.vault_progress
 	unarmed = _player.weapons.unarmed
 	heal_progress = _player.heal_progress
 	turn_rate = _player.look_velocity.x
@@ -74,6 +79,8 @@ func _process(delta: float) -> void:
 	elif _reload_duration > 0.0:
 		reload_progress = minf(1.0, reload_progress + delta / _reload_duration)
 	if not visible:
+		_posture = float(stance)
+		_prone = 0.0
 		_shot_age = 1.0
 		_aim = 0.0
 		_revive = 0.0

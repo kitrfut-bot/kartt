@@ -31,9 +31,9 @@ func drag(from: Vector2, to: Vector2) -> void:
 			event.pressed = i == 0
 		get_viewport().push_input(event, true)
 
-func finger(pos: Vector2, pressed: bool) -> void:
+func finger(pos: Vector2, pressed: bool, index := 1) -> void:
 	var event := InputEventScreenTouch.new()
-	event.index = 1
+	event.index = index
 	event.position = pos
 	event.pressed = pressed
 	get_viewport().push_input(event, true)
@@ -53,6 +53,29 @@ func check_controls(touch: TouchControls) -> void:
 	var buttons := touch._layout(size)
 	var run: Vector2 = buttons[&"run"][0]
 	var u := size.y / 720.0
+	check(not buttons.has(&"shoulder") and touch._button_at(Vector2(257, 62) * u, size) == &"",
+			"old camera arrows have no hit area")
+	player.rules.camera_mode = 1
+	check(not touch._layout(size).has(&"view_toggle") and touch._button_at(buttons[&"view_toggle"][0], size) == &"",
+			"locked perspective has no view toggle or hit area")
+	player.rules.camera_mode = 0
+	player.third_person = true
+	finger(buttons[&"free_look"][0], true)
+	touch._physics_process(TouchControls.EYE_TAP_TIME)
+	finger(buttons[&"free_look"][0], false)
+	check(not Input.is_action_pressed("free_look") and not Input.is_action_just_pressed("shoulder"),
+			"stationary hold ends without a shoulder swap")
+	finger(buttons[&"free_look"][0], true)
+	finger(buttons[&"lean_left"][0], true, 2)
+	finger(buttons[&"prone"][0], true, 3)
+	check(Input.is_action_pressed("free_look") and Input.is_action_pressed("lean_left") and touch._look_id == -1,
+			"eye and lean are held independently and take priority over look drag")
+	touch.set_active(false)
+	Input.flush_buffered_events()
+	check(not Input.is_action_pressed("free_look") and not Input.is_action_pressed("lean_left")
+			and not Input.is_action_just_pressed("shoulder") and not Input.is_action_just_pressed("prone"),
+			"opening a menu cancels held actions without producing taps")
+	touch.set_active(true)
 	var home := Layout.STICK_HOME * u
 	var other := Vector2(132, 391) * u
 	finger(other, true)
@@ -138,6 +161,12 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	process_mode = PROCESS_MODE_ALWAYS
+	var bindings := {&"free_look": KEY_ALT, &"crouch": KEY_CTRL, &"prone": KEY_Z, &"lean_left": KEY_Q,
+			&"lean_right": KEY_X, &"view_toggle": KEY_V, &"shoulder": KEY_C, &"revive": KEY_E}
+	for key: StringName in bindings:
+		var event := InputEventKey.new()
+		event.physical_keycode = bindings[key]
+		check(InputMap.event_is_action(event, key, true), "%s physical key" % key)
 	var under := Button.new()
 	add_child(under)
 	under.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -159,7 +188,7 @@ func _ready() -> void:
 		check(get_viewport().get_texture().get_image().save_png("/tmp/verify/hud_editor.png") == OK, "editor screenshot")
 	var rect := editor._preview()
 	var initial := touch._layout(size)
-	for key in [&"run", &"medkit"]:
+	for key in [&"run", &"medkit", &"view_toggle", &"free_look", &"lean_left", &"lean_right", &"prone"]:
 		var original: Vector2 = initial[key][0]
 		var destination := rect.position + (original + Vector2(30, 0)) / size * rect.size
 		drag(rect.position + original / size * rect.size, destination)
@@ -207,6 +236,9 @@ func _ready() -> void:
 	check(touch._button_at(target * size, size) == &"jump" and closes == 2, "cancel discards reset")
 	var path := "user://layout_test_%d.cfg" % OS.get_process_id()
 	check(Layout.write_file(path, Layout.current()) == OK and Layout.read_file(path) == Layout.current(), "config round trip")
+	var old := {&"shoulder": Vector3(0.6, 0.2, 1.0), &"fire": Vector3(0.85, 0.75, 1.25)}
+	check(Layout.write_file(path, old) == OK and Layout.read_file(path) == {
+			&"free_look": old[&"shoulder"], &"fire": old[&"fire"]}, "legacy shoulder location transfers to eye only")
 	editor.open()
 	editor._reset()
 	editor._apply()
