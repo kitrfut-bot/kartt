@@ -8,9 +8,9 @@ Matches start centered behind the player unless the host locks first person. In 
 
 Touch: move with the left stick, drag on the right to look. Push forward at full sprint until the lock appears, or tap **Run** to keep moving. Tap it again or take over the stick to stop auto-run. Tap a gun or **Fists** in the upper right to draw or holster a weapon. Fists allow walking but not sprinting. Tap the medical bag to heal. You have one medkit per round; taking damage interrupts healing without spending it.
 
-Tap the on-screen controls to aim, fire, reload, swap weapons, jump or change view. Drag Run sideways to lean, down to crouch, farther down to go prone, or up to stand. Hold the grenade button to start the fuse and see the arc; release to throw. Hold revive by a downed teammate. Use Settings to edit the touch layout.
+Tap the on-screen controls to aim, fire, reload, swap weapons, jump or change view. For free look, drag and hold the eye button while swiping the look area with another finger. In **Play with Bots**, drag Run sideways to lean, down to crouch, farther down to go prone, or up to stand. Hold the grenade button to start the fuse and see the arc; release to throw. Hold revive by a downed teammate. Use Settings to edit the touch layout.
 
-Desktop: WASD, mouse look, left click fire, right click aim, R reload, Shift sprint, Space jump, 1/2 or wheel swap, 3 fists, H medkit, B shop, G grenade, E revive, V first/third person, Escape menu.
+Desktop: WASD, mouse look, left click fire, right click aim, R reload, Shift sprint, Space jump, 1/2 or wheel swap, 3 fists, H medkit, B shop, G grenade, E revive, V first/third person, hold Alt for free look, Escape menu. In **Play with Bots**, use Ctrl for crouch, Z for prone, and hold Q or F to lean left or right.
 
 ## Android
 
