@@ -5,7 +5,7 @@ signal closed
 const UI := preload("res://scripts/game_ui.gd")
 const Layout := preload("res://scripts/touch_layout.gd")
 const HINT := "Drag Quatra or a button to move it. Select it to adjust its size."
-const NAMES := {&"view_toggle": "CAMERA", &"shoulder": "SHOULDER", &"swap": "SWAP"}
+const NAMES := {&"view_toggle": "CAMERA", &"swap": "SWAP"}
 const NO_DRAG := -2
 const MOUSE := -1
 

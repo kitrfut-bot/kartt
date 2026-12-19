@@ -20,7 +20,6 @@ const DEFAULTS := {
 	&"run": Vector3(180, 340, 42),
 	&"medkit": Vector3(348, 548, 40),
 	&"view_toggle": Vector3(173, 62, 32),
-	&"shoulder": Vector3(257, 62, 32),
 	&"pause": Vector3(81, 62, 36),
 }
 

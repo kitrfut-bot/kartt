@@ -20,10 +20,10 @@ func _ready() -> void:
 	body._process(0.0)
 	check(not body.visible, "no avatar in first person")
 	player.third_person = true
-	player.shoulder_blocked = true
+	player.camera_blocked = true
 	body._process(0.0)
 	check(not body.visible, "no self-occlusion in tight corners")
-	player.shoulder_blocked = false
+	player.camera_blocked = false
 	body._process(0.0)
 	check(body.visible and body.find_children("*", "CollisionObject3D", true, false).is_empty(), "third person is cosmetic only")
 	var rig := body.rig
@@ -69,15 +69,13 @@ func _ready() -> void:
 	body._process(0.2)
 	check(not body._kit.visible and rig.get_bone_pose_scale(body.prop).x > 0.9, "ending treatment restores carry")
 	player.weapons.set_loadout(Catalog.weapon(&"rifle"))
-	for side in [-1.0, 1.0]:
-		player._shoulder_blend = side
-		body._process(0.3)
-		var tip := rig.get_bone_pose(body.prop) * (Vector3.FORWARD * body._tip)
-		check(tip.x * side > 0.32, "rifle clears the operator on shoulder %s" % side)
-		player.weapons.ads_amount = 1.0
-		body._process(0.3)
-		check(absf(rig.get_bone_pose(body.prop).basis.z.x) < 0.01, "aim removes the carry angle")
-		player.weapons.ads_amount = 0.0
+	body._process(0.3)
+	var tip := rig.get_bone_pose(body.prop) * (Vector3.FORWARD * body._tip)
+	check(tip.x > 0.32, "rifle keeps its right-hand carry in centered view")
+	player.weapons.ads_amount = 1.0
+	body._process(0.3)
+	check(absf(rig.get_bone_pose(body.prop).basis.z.x) < 0.01, "aim removes the carry angle")
+	player.weapons.ads_amount = 0.0
 	player.weapons.set_loadout(Catalog.weapon(&"smg"))
 	body._process(0.5)
 	check(body.prop == rig.find_bone("Smg") and rig.get_bone_pose_scale(rig.find_bone("Pistol")).x < 0.01, "switched prop replaces sidearm")
