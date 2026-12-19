@@ -12,6 +12,7 @@ var _rebuy := -1
 var _inputs := {}
 var _last_send := 0.0
 var _seq := 0
+var _stance_seq := 0
 var _history := {}
 var _waiting := true
 
@@ -46,7 +47,7 @@ func _closed() -> void:
 func _physics_process(dt: float) -> void:
 	if phase != Phase.LIVE or _waiting:
 		return
-	for key in ["fire", "jump", "reload", "grenade", "medkit"]:
+	for key in ["fire", "jump", "crouch", "prone", "reload", "grenade", "medkit"]:
 		if Input.is_action_just_pressed(key):
 			_inputs["tap_" + key] = true
 	_last_send += dt
@@ -55,16 +56,22 @@ func _physics_process(dt: float) -> void:
 	_last_send = 0.0
 	var move := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var w := _player.weapons
-	var view := _player.camera_rig.global_basis
-	if _player.third_person and not field_gear.cooking:
-		view = w._aim_basis(_player.aim_point(true), w.current().weapon_range)
-	var angles := view.get_euler()
+	var yaw := wrapf(_player._yaw, -PI, PI)
+	var angles := Vector3(_player._pitch, yaw, 0.0)
+	# Free look, including its return animation, never steers a server shot.
+	if _player._free_offset.is_zero_approx():
+		var view := _player.camera_rig.global_basis
+		if _player.third_person and not field_gear.cooking:
+			view = w._aim_basis(_player.aim_point(true), w.current().weapon_range)
+		angles = view.get_euler()
 	_seq += 1
+	if _inputs.has("tap_crouch") or _inputs.has("tap_prone") or _inputs.has("tap_jump"):
+		_stance_seq = _seq
 	_history[_seq] = _player.position
 	_history.erase(_seq - 60)
-	_inputs.merge({"seq":_seq, "x":move.x, "z":move.y, "yaw":wrapf(_player._yaw, -PI, PI),
+	_inputs.merge({"seq":_seq, "x":move.x, "z":move.y, "yaw":yaw,
 		"look":angles.y, "pitch":angles.x, "weapon":w.requested_slot()})
-	for key in ["sprint", "fire", "aim", "revive", "grenade"]:
+	for key in ["sprint", "lean_left", "lean_right", "fire", "aim", "revive", "grenade"]:
 		_inputs[key] = Input.is_action_pressed(key)
 	Net.send_frame(_inputs)
 	_inputs = {}
@@ -109,12 +116,16 @@ func _snapshot(data: Dictionary) -> void:
 	sim.score = [int(data.score[0]), int(data.score[1])]
 	if fresh:
 		_history.clear()
+		_seq = int(local.get("ack", 0))
+		_stance_seq = 0
 		for other in _remote.values():
 			other.queue_free()
 		_remote.clear()
 		_player.team = _side
-		_player.reset_for_round(_vec(local.p), local.yaw)
+		_player.reset_for_round(_vec(local.p), local.get("view_yaw", local.yaw))
+		_player.rotation.y = local.yaw
 		_player._pitch = local.pitch
+		_player.lean_amount = local.get("lean", 0.0)
 		field_gear.reset(local.grenades)
 		sim.gear[0].clear()
 		_hud.clear_feed()
@@ -198,6 +209,10 @@ func _sync_player(row: Dictionary, fresh: bool) -> void:
 	_player.health = row.hp
 	_player.armor = row.vest
 	_player.knocked = row.down
+	# Earlier snapshots predate the predicted tap; only reconcile once it was processed.
+	var stance := int(row.get("stance", _player.stance))
+	if (fresh or ack >= _stance_seq) and stance != _player.stance:
+		_player.set_stance(stance)
 	_player.bleed_left = row.bleed
 	_player.revive_target = _remote.get(int(row.target))
 	_player.revive_progress = row.revive

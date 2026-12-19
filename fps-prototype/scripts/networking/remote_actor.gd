@@ -13,6 +13,41 @@ var _yaw := 0.0
 var _aim := false
 var _burst := 0.0
 var _level := 0
+var _hit_pose: HitPose
+
+# The authority and its replica use the same shot geometry, independent of animation.
+class HitPose:
+	var _head: CollisionShape3D
+	var _body: CollisionShape3D
+	var _standing: CapsuleShape3D
+	var _standing_y: float
+	var _stance := -1
+	var _lean := 0.0
+
+	func _init(actor: Combatant) -> void:
+		_head = actor.get_node("HitHead/CollisionShape3D")
+		_body = actor.get_node("HitBody/CollisionShape3D")
+		_standing = _body.shape
+		_standing_y = _body.position.y
+		_body.shape = _standing.duplicate()
+
+	func update(stance: int, lean: float) -> void:
+		if stance == _stance and lean == _lean:
+			return
+		_head.position = Player.pose_offset(stance, lean, true)
+		_body.position.x = Player.pose_offset(stance, lean, false).x
+		if stance != _stance:
+			var capsule: CapsuleShape3D = _body.shape
+			var height: float = Player.CONFIG.heights[stance]
+			var prone := stance == Player.Stance.PRONE
+			var drop: float = 0.0 if prone else Player.CONFIG.heights.x - height
+			capsule.radius = minf(_standing.radius, height * 0.5)
+			capsule.height = _standing.height - drop
+			_body.rotation.x = -PI * 0.5 if prone else 0.0
+			_body.position.y = height * 0.5 if prone else _standing_y - drop * 0.5
+			_body.position.z = _head.position.z + capsule.height * 0.5 if prone else 0.0
+		_stance = stance
+		_lean = lean
 
 func setup(key: int, side: int, label: String, ally: bool) -> void:
 	team = side
@@ -37,6 +72,11 @@ func setup(key: int, side: int, label: String, ally: bool) -> void:
 func is_alive() -> bool:
 	return health > 0
 
+func aim_point(head: bool) -> Vector3:
+	if not _hit_pose or knocked:
+		return super.aim_point(head)
+	return to_global(Player.pose_offset(avatar.stance, avatar.lean_amount, head))
+
 func update(row: Dictionary, snap: bool) -> void:
 	health = row.hp
 	armor = row.vest
@@ -49,6 +89,18 @@ func update(row: Dictionary, snap: bool) -> void:
 		zone.transform = model.transform
 	if not visible:
 		return
+	if row.has("stance"):
+		if not _hit_pose:
+			_hit_pose = HitPose.new(self)
+			$CollisionShape3D.shape = $CollisionShape3D.shape.duplicate()
+		if avatar.stance != row.stance:
+			var height: float = Player.CONFIG.heights[row.stance]
+			$CollisionShape3D.shape.height = height
+			$CollisionShape3D.position.y = height * 0.5
+		avatar.stance = row.stance
+		avatar.lean_amount = row.lean
+		avatar.vault_progress = row.vault
+		_hit_pose.update(Player.Stance.STAND if knocked else avatar.stance, 0.0 if knocked else avatar.lean_amount)
 	_goal = Vector3(row.p[0], row.p[1], row.p[2])
 	_yaw = row.yaw
 	velocity = Vector3(row.v[0], row.v[1], row.v[2])

@@ -63,6 +63,9 @@ func _process(delta: float) -> void:
 		return
 	crawling = _player.knocked
 	reviving = is_instance_valid(_player.revive_target)
+	stance = _player.stance
+	lean_amount = _player.lean_amount
+	vault_progress = _player.vault_progress
 	unarmed = _player.weapons.unarmed
 	heal_progress = _player.heal_progress
 	turn_rate = _player.look_velocity.x
@@ -74,6 +77,7 @@ func _process(delta: float) -> void:
 	elif _reload_duration > 0.0:
 		reload_progress = minf(1.0, reload_progress + delta / _reload_duration)
 	if not visible:
+		_posture = float(stance)
 		_shot_age = 1.0
 		_aim = 0.0
 		_revive = 0.0

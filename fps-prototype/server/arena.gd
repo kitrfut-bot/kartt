@@ -236,7 +236,9 @@ func state() -> Dictionary:
 		if _humans.has(k):
 			var c: Human = _humans[k]
 			var w := c.body.weapons
-			row.merge({"ack":c.ack, "pitch":c.body._pitch, "weapon":str(w.current().id), "evo":_finishes[k].get(w.current().id, 0), "ads":w.ads_amount,
+			row.merge({"ack":c.ack, "view_yaw":c.body._yaw, "pitch":c.body._pitch,
+				"stance":c.body.stance, "lean":c.body.lean_amount, "vault":c.body.vault_progress,
+				"weapon":str(w.current().id), "evo":_finishes[k].get(w.current().id, 0), "ads":w.ads_amount,
 				"unarmed":w.unarmed, "medkits":c.body.medkits, "heal":c.body.heal_progress,
 				"mag":w.mag(), "reserve":w.reserve(), "reload":w._reload_left if w.is_reloading() else 0,
 				"bleed":a.bleed_left, "coins":sim.coins[k], "gear":sim.gear[k], "grenades":c.gear.grenades,
