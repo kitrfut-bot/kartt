@@ -29,6 +29,9 @@ signal quality_changed
 signal audio_changed
 signal controls_changed
 
+const CHARACTERS := [&"ranger", &"copper", &"slate", &"frost"]
+var character: StringName = CHARACTERS[0]
+
 const PATH := "user://breakline.cfg"
 const PRESETS := ["Low", "Medium", "High", "Ultra HDR", "Extreme"]
 const SCALES := [0.65, 0.82, 1.0, 1.0, 1.0]
@@ -58,6 +61,8 @@ func _ready() -> void:
 	update_mute()
 
 func restore(config: ConfigFile) -> void:
+	var choice: Variant = config.get_value("settings", "character", "")
+	character = StringName(choice) if choice is String and choice in CHARACTERS else CHARACTERS[0]
 	evo_levels = Evo.clean_levels(config.get_value("settings", "evo_levels", {}))
 	var gun: Variant = config.get_value("settings", "lobby_gun", "rifle")
 	lobby_gun = StringName(gun) if gun is String and (gun == "" or gun in Evo.SKINS) else &"rifle"
@@ -88,6 +93,7 @@ func save(path := PATH) -> void:
 	if path == PATH and OS.get_cmdline_user_args().has("--test-defaults"):
 		return
 	var config := ConfigFile.new()
+	config.set_value("settings", "character", String(character))
 	config.set_value("settings", "lobby_gun", String(lobby_gun))
 	config.set_value("settings", "lobby_level", lobby_level)
 	for key in ["evo_levels", "muted", "quality", "frame_limit", "music_volume", "effects_volume", "ambience_volume",
