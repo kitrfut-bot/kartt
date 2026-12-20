@@ -15,7 +15,10 @@ func _ready() -> void:
 	add_child(player)
 	var body := Avatar.new()
 	player.add_child(body)
+	Settings.character = &"frost"
 	body.setup(player)
+	Settings.character = &"ranger"
+	check(body.character == &"frost" and body._portrait != null, "selected lobby operator spawns in match")
 	player.third_person = false
 	body._process(0.0)
 	check(not body.visible, "no avatar in first person")
@@ -30,6 +33,15 @@ func _ready() -> void:
 	var chest := rig.find_bone("Chest")
 	var hand := rig.find_bone("HandL")
 	var boot := rig.find_bone("BootR")
+	for id in [&"copper", &"slate", &"frost"]:
+		body.set_character(id)
+		player._pitch = Player.MIN_PITCH
+		body._process(0.0)
+		var jaw := body._portrait.transform * Vector3(0, -body.CHIN_DEPTH[id], -0.07)
+		var local := rig.get_bone_pose(chest).affine_inverse() * jaw
+		check(local.y >= body.COLLAR_TOP - 0.001, "%s chin clears the collar while looking down" % id)
+	player._pitch = 0.0
+	body._process(0.0)
 	var idle := rig.get_bone_pose(chest)
 	var planted := rig.get_bone_pose(boot)
 	body._process(0.3)

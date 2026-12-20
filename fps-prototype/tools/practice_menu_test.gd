@@ -51,7 +51,57 @@ func _run() -> void:
 	await process_frame
 	_check(rig.get_bone_pose(head) != first_pose, "Lobby character animates")
 	var character := _lobby._menu.find_child("CHARACTER", true, false) as Button
-	_check(character.disabled and character.is_visible_in_tree(), "Character is visible but locked")
+	_check(not character.disabled and character.is_visible_in_tree(), "Character selection is available")
+	_press("CHARACTER")
+	await process_frame
+	var picker = _lobby._characters
+	for id in [&"copper", &"slate", &"frost"]:
+		picker.find_child(String(id).capitalize(), true, false).pressed.emit()
+		await process_frame
+		_check(actor.character == id and actor._portrait.is_visible_in_tree() and actor._portrait.get_node("Head").mesh != null,
+				"%s previews an animated head" % id)
+		_check(actor.rig.get_bone_pose_scale(head).x < 0.01 and actor.rig.get_bone_pose_scale(actor.hat).x < 0.01,
+				"Original head and helmet do not overlap")
+		var material: StandardMaterial3D = actor._portrait.get_node("Head").get_active_material(0)
+		_check(material.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and material.albedo_texture != null,
+				"%s keeps the original illustration colors" % id)
+		_check(actor._portrait.basis.orthonormalized().is_equal_approx(Basis.IDENTITY) and is_equal_approx(actor.rotation.y, PI),
+				"%s starts facing the camera" % id)
+		var neck: Transform3D = uniform.get_shader_parameter("neck_fit")
+		_check((neck * Vector3.UP).distance_to(actor._portrait.position) < 0.04,
+				"%s neck ends inside the head" % id)
+		await _capture(String(id))
+		stage.turn(0.65)
+		_check(not is_equal_approx(actor.rotation.y, PI), "Portrait can still rotate")
+	picker.closed.emit()
+	await process_frame
+	_check(uniform.get_shader_parameter("neck_fit") == Transform3D.IDENTITY, "Ranger keeps the original neck")
+	_check(actor.character == &"ranger" and actor._portrait == null and settings.character == &"ranger",
+			"Back restores the original operator")
+	_press("CHARACTER")
+	_lobby._characters.find_child("Slate", true, false).pressed.emit()
+	_lobby._characters._equip.pressed.emit()
+	await process_frame
+	_check(actor.character == &"slate" and settings.character == &"slate" and _lobby._menu.visible and not actor.portrait_preview,
+			"Equipped character appears in lobby")
+	var saved := ConfigFile.new()
+	var path := "user://test_character.cfg"
+	settings.save(path)
+	_check(saved.load(path) == OK, "Character preference saved")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	settings.character = &"ranger"
+	settings.restore(saved)
+	_check(settings.character == &"slate", "Character selection survives restart")
+	saved.set_value("settings", "character", "unavailable")
+	settings.restore(saved)
+	_check(settings.character == &"ranger", "Unknown character falls back to Ranger")
+	settings.character = &"slate"
+	_press("CHARACTER")
+	_lobby._characters.find_child("Ranger", true, false).pressed.emit()
+	_lobby._characters._equip.pressed.emit()
+	await process_frame
+	_check(actor.rig.get_bone_pose_scale(head).x > 0.99 and actor.rig.get_bone_pose_scale(actor.hat).x > 0.99,
+			"Original head and helmet return at full scale")
 	var gun: MeshInstance3D = actor._shotgun
 	_check(actor._kind == &"rifle" and gun.is_visible_in_tree()
 			and gun.material_override.get_shader_parameter("level") == settings.lobby_level, "Lobby starts with an Evo rifle")
