@@ -2,6 +2,11 @@ extends "res://scripts/squad_mesh.gd"
 ## Cosmetic poses only. The actor retains all collision and simulation state.
 
 const TIPS := {&"rifle": 0.535, &"smg": 0.45, &"sniper": 0.708, &"pistol": 0.145}
+const UNIFORMS := {&"copper": Color("a65e42"), &"slate": Color("617c99"), &"frost": Color("c2d0d8")}
+
+var character: StringName = &"ranger"
+var _portrait: Node3D
+var _original_cloth: Color
 var crawling := false
 var reviving := false
 var unarmed := false
@@ -29,6 +34,7 @@ var _legs: Array[int] = []
 
 func _init(team := 0, weapon := &"rifle", slot := 0) -> void:
 	super(team, weapon, slot)
+	_original_cloth = CLOTH[team]
 	_phase = slot * 1.75
 	_stride = slot * 0.8
 	_tip = TIPS.get(weapon, 0.535)
@@ -41,6 +47,31 @@ func _init(team := 0, weapon := &"rifle", slot := 0) -> void:
 		for part in ["Thigh", "Shin", "Boot"]:
 			_legs.append(rig.find_bone(part + side))
 	animate(0.0, Vector3.ZERO, false)
+
+func set_character(id: StringName) -> void:
+	if character == id:
+		return
+	if _portrait:
+		_portrait.hide()
+		_portrait.queue_free()
+		_portrait = null
+	character = id
+	var fabric: ShaderMaterial = rig.get_node("Uniform").material_override
+	fabric.set_shader_parameter(&"cloth", UNIFORMS.get(id, _original_cloth))
+	if id in UNIFORMS:
+		_portrait = load("res://art/squads/%s.glb" % id).instantiate()
+		rig.add_child(_portrait)
+	var head := rig.get_bone_pose(_head)
+	head.basis = head.basis.orthonormalized()
+	_pose_head(head)
+
+func _pose_head(head: Transform3D) -> void:
+	if _portrait:
+		_portrait.transform = head
+		# The helmet and original head are part of the same skinned uniform.
+		head = head.scaled_local(Vector3.ONE * 0.001)
+	rig.set_bone_pose(_head, head)
+	rig.set_bone_pose(hat, head)
 
 func equip(weapon: StringName, level := 0) -> void:
 	if _kind == weapon and _evo_level == level:
@@ -119,8 +150,7 @@ func animate(dt: float, velocity: Vector3, attack: bool, windup := 0.0) -> void:
 	var head := Transform3D(Basis.from_euler(Vector3(pitch + breath - 0.077 * _aim + _hit * 0.21,
 			sin(_phase * 0.77) * 0.08 * (1.0 - _aim) - 0.10 * _turn - 0.48 * tend, -0.035 * sway + 0.087 * _aim)),
 			torso * Vector3(0.012 * _aim, 0.729, -0.027 - 0.034 * _aim))
-	rig.set_bone_pose(_head, head)
-	rig.set_bone_pose(hat, head)
+	_pose_head(head)
 
 	var carry := Vector3(-0.42 + breath - 0.32 * sprint, 0.49 + twist, 0.105 + 0.15 * sprint)
 	var raised := Vector3(view_pitch - 0.018 + _kick * 0.095, 0, 0)
@@ -216,8 +246,7 @@ func _crawl_pose(breath: float, speed: float) -> void:
 	var torso := Transform3D(Basis(Vector3.BACK, 0.065 * sway), Vector3(0, 0.89, breath - 0.06))
 	var head := Transform3D(Basis(Vector3.RIGHT, 0.86), torso * Vector3(0, 0.72, 0.06))
 	rig.set_bone_pose(_chest, torso)
-	rig.set_bone_pose(_head, head)
-	rig.set_bone_pose(hat, head)
+	_pose_head(head)
 	_hide_prop(torso.origin)
 	for i in 2:
 		var side := 2.0 * i - 1.0

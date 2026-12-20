@@ -29,6 +29,7 @@ var _sound: Button
 var _online := false
 var _room: Control
 var _weapons: Control
+var _characters: Control
 var _wash := GradientTexture2D.new()
 var _shade := GradientTexture2D.new()
 
@@ -82,6 +83,8 @@ func _layout() -> void:
 	var height := minf(size.y, size.x * 0.75)
 	_stage.size = Vector2.ONE * height
 	_stage.position = ((size - _stage.size) * 0.5).round()
+	if is_instance_valid(_characters):
+		_stage.position.x = roundf(size.x * 0.5 - 258.0 - height * 0.5)
 	queue_redraw()
 
 func _draw() -> void:
@@ -102,15 +105,8 @@ func _build_menu() -> void:
 	var weapons := UI.button("WEAPONS", _open_weapons, false, 24, "swap")
 	_glass(weapons)
 	UI.place(_menu, weapons, MARGIN, -116, TILE, 80, 0, 1)
-	var character := UI.button("CHARACTER", func(): pass, false, 23)
-	character.disabled = true
-	character.tooltip_text = "Character selection is locked"
-	character.add_theme_stylebox_override("disabled", UI.box(Color("101e2de0"), Color("b8d8ed44")))
-	character.add_theme_color_override("font_disabled_color", Color("a6b6c4"))
-	character.add_theme_constant_override("outline_size", 0)
-	character.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	character.get_theme_stylebox("disabled").content_margin_right = 18
-	character.draw.connect(_draw_lock.bind(character))
+	var character := UI.button("CHARACTER", _open_characters, false, 23, "group")
+	_glass(character)
 	UI.place(_menu, character, MARGIN + TILE + 10, -116, TILE, 80, 0, 1)
 	_sound = UI.button("", _mute, false, 29, "speaker")
 	_sound.tooltip_text = "Toggle sound"
@@ -149,12 +145,6 @@ func _build_menu() -> void:
 	_play.add_theme_stylebox_override("pressed", UI.box(Color("e6981c")))
 	_play.draw.connect(_draw_play)
 	UI.place(_dashboard, _play, 0, 258, WIDTH, 80)
-
-func _draw_lock(button: Button) -> void:
-	var color := Color("a6b6c4")
-	button.draw_arc(Vector2(28, 37), 7, PI, TAU, 16, color, 3, true)
-	button.draw_rect(Rect2(17, 37, 22, 16), color)
-	button.draw_circle(Vector2(28, 44), 2.5, INK)
 
 func _glass(b: Button) -> void:
 	b.add_theme_stylebox_override("normal", UI.box(Color("142234da"), Color("b8d8ed5f")))
@@ -223,6 +213,22 @@ func _mute() -> void:
 func _update_sound_icon() -> void:
 	_sound.icon = UI.icon("muted" if Settings.muted else "speaker")
 
+func _open_characters() -> void:
+	_menu.hide()
+	_characters = load("res://scripts/characters.gd").new()
+	_characters.closed.connect(_close_characters)
+	add_child(_characters)
+	_characters.open(_stage)
+	_layout()
+
+func _close_characters() -> void:
+	_characters.queue_free()
+	_characters = null
+	_stage.close_preview()
+	_layout()
+	_menu.show()
+	_menu.get_node("CHARACTER").grab_focus()
+
 func _open_weapons() -> void:
 	_weapons = load("res://scripts/weapons.gd").new()
 	_menu.hide()
@@ -248,7 +254,9 @@ func _return_from_room() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and _menu and not is_instance_valid(_room):
-		if is_instance_valid(_weapons):
+		if is_instance_valid(_characters):
+			_close_characters()
+		elif is_instance_valid(_weapons):
 			_weapons.queue_free()
 		elif _options.visible:
 			_options.close()
@@ -259,7 +267,9 @@ func _notification(what: int) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel"):
-		if is_instance_valid(_weapons):
+		if is_instance_valid(_characters):
+			_close_characters()
+		elif is_instance_valid(_weapons):
 			_weapons.queue_free()
 		elif _setup.visible:
 			_setup.close()

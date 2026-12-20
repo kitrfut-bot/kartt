@@ -15,7 +15,10 @@ func _ready() -> void:
 	add_child(player)
 	var body := Avatar.new()
 	player.add_child(body)
+	Settings.character = &"frost"
 	body.setup(player)
+	Settings.character = &"ranger"
+	check(body.character == &"frost" and body._portrait != null, "selected lobby operator spawns in match")
 	player.third_person = false
 	body._process(0.0)
 	check(not body.visible, "no avatar in first person")

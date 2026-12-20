@@ -5,6 +5,12 @@ const INSPECT_PERIOD := 5.0
 @onready var _portrait: SubViewport = $Portrait
 var _actor: LobbyOperator
 var _time := 0.0
+@onready var _camera: Camera3D = $Portrait/Camera
+@onready var _normal_view := _camera.transform
+@onready var _normal_size := _camera.size
+@onready var _key: DirectionalLight3D = $Portrait/Key
+@onready var _key_energy := _key.light_energy
+@onready var _ambient := _camera.environment.ambient_light_energy
 
 func _ready() -> void:
 	if "--server" in OS.get_cmdline_user_args() or OS.has_feature("dedicated_server"):
@@ -15,6 +21,7 @@ func _ready() -> void:
 	_actor.name = "Operator"
 	_actor.rotation.y = PI
 	_portrait.add_child(_actor)
+	_actor.set_character(Settings.character)
 	Settings.quality_changed.connect(_quality)
 	_quality()
 
@@ -26,6 +33,32 @@ func show_weapon(id: StringName, level: int) -> void:
 	_actor.unarmed = id == &""
 	_actor.equip(&"rifle" if _actor.unarmed else id, level)
 	_actor.pose(_time)
+
+func preview(id: StringName) -> void:
+	show()
+	set_process(true)
+	_actor.set_character(id)
+	_actor.rotation.y = PI
+	_actor.portrait_preview = id != &"ranger"
+	_actor.unarmed = true
+	_actor.pose(_time)
+	_camera.size = 0.74
+	_camera.position = Vector3(0.0, 1.58, 5.0)
+	_key.light_energy = 1.05
+	_camera.environment.ambient_light_energy = 0.60
+	_camera.rotation = Vector3.ZERO
+
+func turn(amount: float) -> void:
+	_actor.rotation.y += amount
+
+func close_preview() -> void:
+	_actor.portrait_preview = false
+	_key.light_energy = _key_energy
+	_camera.environment.ambient_light_energy = _ambient
+	_camera.transform = _normal_view
+	_camera.size = _normal_size
+	_actor.rotation.y = PI
+	_actor.set_character(Settings.character)
 
 func _process(delta: float) -> void:
 	_time += delta
@@ -41,6 +74,8 @@ func _draw() -> void:
 
 # Same kit, hands, props and limb solver as the player's third-person avatar.
 class LobbyOperator extends "res://scripts/squad_operator.gd":
+	var portrait_preview := false
+
 	func pose(time: float) -> void:
 		var phase := fposmod(time, INSPECT_PERIOD)
 		var inspect := 0.0 if unarmed else smoothstep(0.0, 0.60, phase) * (1.0 - smoothstep(0.92, 1.65, phase))
@@ -51,9 +86,9 @@ class LobbyOperator extends "res://scripts/squad_operator.gd":
 		rig.set_bone_pose(_chest, torso)
 		var look := Vector3(0.066 + breath * 0.018 - inspect * 0.30,
 				sin(time * 0.85) * 0.12 + inspect * 0.15, sway * 0.025)
-		var head := Transform3D(Basis.from_euler(look), torso * Vector3(0, 0.729, -0.027))
-		rig.set_bone_pose(_head, head)
-		rig.set_bone_pose(hat, head)
+		# Preserve the illustration’s front projection until the player rotates the preview.
+		var head := Transform3D(Basis.IDENTITY if portrait_preview else Basis.from_euler(look), torso * Vector3(0, 0.729, -0.027))
+		_pose_head(head)
 
 		var angles := Vector3(0.32 + 0.20 * inspect + 0.01 * breath, 1.46 + 0.15 * inspect, 0.07 + 0.42 * inspect)
 		var trigger := Vector3(0.09 if _pistol else 0.16, 0.23 + 0.10 * inspect, -0.35)
