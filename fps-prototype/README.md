@@ -4,6 +4,8 @@ Use GL Compatibility. Open project.godot and run the main scene. Choose **Play w
 
 ## Controls
 
+Open **Character** in the lobby to preview Ranger, Copper, Slate or Frost. Drag the preview to turn the operator, then choose **Equip**. The choice is saved locally for the lobby and the third-person player model. It does not change hitboxes or send your face to other players.
+
 Matches start centered behind the player unless the host locks first person. In **Settings → Controls**, choose **Dynamic** to start the stick under your thumb or **Fixed** to keep it in place.
 
 Touch: move with the left stick, drag on the right to look. Push forward at full sprint until the lock appears, or tap **Run** to keep moving. Tap it again or take over the stick to stop auto-run. Tap a gun or **Fists** in the upper right to draw or holster a weapon. Fists allow walking but not sprinting. Tap the medical bag to heal. You have one medkit per round; taking damage interrupts healing without spending it.

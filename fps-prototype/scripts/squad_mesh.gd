@@ -18,8 +18,23 @@ uniform sampler2D drill : filter_linear_mipmap, repeat_enable;
 uniform vec3 cloth : source_color;
 uniform vec3 tape : source_color;
 uniform vec3 skin : source_color;
+uniform mat4 neck_fit;
+
+// In the skin swatch only the neck uses negative V. The identity transform keeps the stock rig.
+bool fitted_neck(float swatch, float v) {
+	return neck_fit[3].y > 0.0 && swatch > 2.5 && swatch < 3.5 && v < 0.0;
+}
 
 void vertex() {
+	if (fitted_neck(UV2.x, UV.y) && UV.y < -0.80) {
+		// The three upper loops run from inside the collar to inside the skull.
+		float mid = step(1.0, -UV.y);
+		float top = step(1.09, -UV.y);
+		float angle = TAU * UV.x;
+		vec2 radius = vec2(0.074, 0.081) - mid * vec2(0.023, 0.034) - top * vec2(0.005, 0.009);
+		vec3 ring = vec3(-sin(angle) * radius.x, 0.50 * (mid + top), cos(angle) * radius.y);
+		VERTEX = (neck_fit * vec4(ring, 1.0)).xyz;
+	}
 	if (!OUTPUT_IS_SRGB) {
 		COLOR.rgb = pow(COLOR.rgb, vec3(2.2));
 	}
@@ -38,6 +53,15 @@ void fragment() {
 		base *= tape * grain.g * 1.3;
 	} else if (UV2.x < 3.5) {
 		base *= skin * grain.b * 1.3;
+		if (fitted_neck(UV2.x, UV.y)) {
+			float shadow = smoothstep(1.01, 1.09, -UV.y);
+			vec3 tone = mix(vec3(1.0, 0.73, 0.53), vec3(0.66, 0.28, 0.16), shadow);
+			if (!OUTPUT_IS_SRGB) {
+				tone = pow(tone, vec3(2.2));
+			}
+			base = tone * 0.16;
+			EMISSION = tone * 0.84;
+		}
 		ROUGHNESS = 0.78;
 	} else if (UV2.x < 4.5) {
 		base *= grain.b * 1.3;

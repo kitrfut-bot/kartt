@@ -13,6 +13,7 @@ var _kit: MeshInstance3D
 
 func setup(player: Player) -> void:
 	_player = player
+	set_character(Settings.character)
 	player.weapons.weapon_switched.connect(_on_switch)
 	player.weapons.third_person_muzzle = muzzle_position
 	player.weapons.shot_fired.connect(_on_shot)
